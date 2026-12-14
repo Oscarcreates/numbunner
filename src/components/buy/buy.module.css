@@ -35,15 +35,21 @@
   line-height: 1.5rem;
   white-space: nowrap;
 }
-/* "from ₦10,500 a month": one line where it fits, wraps under the price on phones. */
+/* "from ₦10,500 a month" sits beside the country; on phones it moves under the name. */
 .fromPrice {
   text-align: right;
   white-space: nowrap;
 }
 @media (max-width: 480px) {
-  .fromPrice {
-    white-space: normal;
-    max-width: 7.5rem;
+  .countryOption {
+    flex-wrap: wrap;
+    row-gap: var(--s-1);
+  }
+  .countryOption .fromPrice {
+    flex-basis: 100%;
+    text-align: left;
+    /* line up with the country name: radio + gap + flag tile + gap */
+    padding-left: calc(1.25rem + var(--s-3) + 2.5rem + var(--s-3));
   }
 }
 .planCard {

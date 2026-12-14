@@ -97,6 +97,7 @@ export function BuyForm({
             {shown.map((x) => (
               <OptionCard
                 key={x.country}
+                className={s.countryOption}
                 name="country_choice"
                 value={x.country}
                 checked={country === x.country}
