@@ -1,0 +1,51 @@
+import { NextResponse } from "next/server";
+import { admin } from "@/lib/supabase/admin";
+import { verifyTelnyxSignature } from "@/lib/providers/telnyx";
+import { extractCode } from "@/lib/codes";
+import { emails, emailForUser } from "@/lib/email";
+import { logProvider } from "@/lib/log";
+
+type Inbound = {
+  data: {
+    event_type: string;
+    id: string;
+    payload: { id: string; text: string; from: { phone_number: string }; to: { phone_number: string }[]; received_at?: string };
+  };
+};
+
+/** Inbound SMS to a monthly number → messages row → Realtime pushes it to the user's inbox. */
+export async function POST(req: Request) {
+  const raw = await req.text();
+  if (!verifyTelnyxSignature(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp"))) {
+    return NextResponse.json({ error: "bad signature" }, { status: 401 });
+  }
+  const event = JSON.parse(raw) as Inbound;
+  if (event.data?.event_type !== "message.received") return NextResponse.json({ ok: true });
+  const p = event.data.payload;
+  await logProvider("telnyx", "sms-received", p.id, 200, { from: p.from?.phone_number, to: p.to?.[0]?.phone_number });
+
+  const to = p.to?.[0]?.phone_number;
+  const db = admin();
+  const { data: number } = await db.from("numbers").select("id, user_id, phone_e164").eq("phone_e164", to).neq("status", "released").maybeSingle();
+  if (!number) return NextResponse.json({ ok: true, ignored: "unknown number" });
+
+  const code = extractCode(p.text ?? "");
+  const { error } = await db.from("messages").insert({
+    number_id: number.id,
+    provider_message_id: p.id, // unique: Telnyx retries are ignored
+    from: p.from?.phone_number ?? "Unknown",
+    body: p.text ?? "",
+    extracted_code: code,
+    received_at: p.received_at ?? new Date().toISOString(),
+  });
+  if (error && !error.message.includes("duplicate")) return NextResponse.json({ error: "store failed" }, { status: 500 });
+
+  if (!error) {
+    const { data: prefs } = await db.from("notification_prefs").select("copy_codes").eq("user_id", number.user_id).maybeSingle();
+    if (prefs?.copy_codes) {
+      const email = await emailForUser(number.user_id);
+      if (email) await emails.codeCopy(email, number.phone_e164, p.text ?? "");
+    }
+  }
+  return NextResponse.json({ ok: true });
+}

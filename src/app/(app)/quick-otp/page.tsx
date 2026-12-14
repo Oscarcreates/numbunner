@@ -1,0 +1,83 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import { Badge, type Tone } from "@/components/ui";
+import { QuickOtpForm } from "@/components/buy/QuickOtpForm";
+import { PageSkeleton } from "@/components/PageSkeleton";
+import { getOtpPrices } from "@/lib/catalog-data";
+import { requireUser } from "@/lib/auth";
+import { myBalance, myOtpOrders } from "@/lib/queries";
+import { getSettings } from "@/lib/settings";
+import { countryName, serviceName } from "@/lib/catalog";
+import { relativeTime } from "@/lib/format";
+import type { OtpOrder } from "@/lib/types";
+import s from "@/components/buy/buy.module.css";
+
+export const metadata: Metadata = { title: "Quick OTP" };
+
+export default function QuickOtp({ searchParams }: PageProps<"/quick-otp">) {
+  return (
+    <div className="container page">
+      <div className="page-head">
+        <div className="page-head__text">
+          <nav aria-label="Breadcrumb" className="crumbs">
+            <Link href="/dashboard">Dashboard</Link> / Quick OTP
+          </nav>
+          <h1 className="t-h1">
+            Get <span className="highlight">one code</span>, without a monthly plan
+          </h1>
+          <p className="c-secondary">
+            Pick the app and a country. The number is yours for 20 minutes, and if no code arrives in that time, the money goes back to
+            your wallet.
+          </p>
+        </div>
+      </div>
+      <Suspense fallback={<PageSkeleton />}>
+        <Content searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+const STATUS: Record<OtpOrder["status"], { label: string; tone: Tone }> = {
+  waiting: { label: "Waiting", tone: "info" },
+  received: { label: "Received", tone: "success" },
+  refunded: { label: "Refunded", tone: "neutral" },
+  cancelled: { label: "Cancelled", tone: "neutral" },
+  expired: { label: "Expired", tone: "neutral" },
+};
+
+async function Content({ searchParams }: Pick<PageProps<"/quick-otp">, "searchParams">) {
+  await requireUser("/quick-otp");
+  const [prices, balance, recent, settings, sp] = await Promise.all([getOtpPrices(), myBalance(), myOtpOrders(3), getSettings(), searchParams]);
+  const aside = recent.length ? (
+    <section className="card stack-4" aria-labelledby="recent-otps">
+      <h2 id="recent-otps" className="t-h3">Recent quick OTPs</h2>
+      <ul className={s.recent}>
+        {recent.map((o) => (
+          <li key={o.id}>
+            <Link href={`/quick-otp/${o.id}`} className="stack-1" style={{ textDecoration: "none", gap: 0, minHeight: "2.75rem" }}>
+              <span className="t-semibold">
+                {serviceName(o.service)}, {countryName(o.country)}
+              </span>
+              <span className="t-small c-secondary">
+                {o.code ? `Code ${o.code}, ` : o.status === "waiting" ? "Waiting for a code, " : "No code arrived, "}
+                {relativeTime(o.created_at).toLowerCase()}
+              </span>
+            </Link>
+            <Badge tone={STATUS[o.status].tone}>{STATUS[o.status].label}</Badge>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ) : null;
+  return (
+    <QuickOtpForm
+      prices={prices}
+      balanceKobo={balance}
+      windowMinutes={settings.otp_window_minutes}
+      initialService={typeof sp.app === "string" ? sp.app : undefined}
+      aside={aside}
+    />
+  );
+}

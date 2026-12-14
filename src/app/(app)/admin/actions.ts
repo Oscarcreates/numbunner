@@ -1,0 +1,259 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { z } from "zod";
+import { requireAdmin } from "@/lib/auth";
+import { admin } from "@/lib/supabase/admin";
+import { walletApply, InsufficientFundsError } from "@/lib/wallet";
+import { parseNairaToKobo } from "@/lib/money";
+import { logProvider } from "@/lib/log";
+import { repriceAll } from "@/lib/pricing";
+import { refundSale } from "@/lib/sales";
+import { COUNTRIES } from "@/lib/catalog";
+
+// ───────────── Helpers ─────────────
+
+/** Where to go back to: a path under /admin taken from the form, never an outside URL. */
+function backTo(form: FormData) {
+  const raw = String(form.get("back") ?? "/admin");
+  return raw.startsWith("/admin") && !raw.startsWith("//") ? raw : "/admin";
+}
+
+function finish(form: FormData, result: { msg?: string; err?: string }): never {
+  const back = backTo(form);
+  const [path, query = ""] = back.split("?");
+  const params = new URLSearchParams(query);
+  params.delete("msg");
+  params.delete("err");
+  if (result.msg) params.set("msg", result.msg);
+  if (result.err) params.set("err", result.err);
+  revalidatePath("/admin", "layout");
+  redirect(`${path}?${params.toString()}`);
+}
+
+const percent = z.coerce.number().int().min(0).max(500);
+const usd = z
+  .string()
+  .trim()
+  .regex(/^\d{1,6}(\.\d{1,4})?$/, "Enter a dollar amount like 0.25");
+
+async function audit(adminId: string, action: string, body: unknown) {
+  await logProvider("admin", action, adminId, 200, body);
+}
+
+// ───────────── Pricing and profit ─────────────
+
+export async function saveMarginsAction(form: FormData) {
+  const me = await requireAdmin();
+  const parsed = z
+    .object({
+      markup_percent: percent,
+      monthly_markup_percent: percent,
+      call_markup_percent: percent,
+      fx_ngn_per_usd: z.coerce.number().int().min(1).max(100000),
+      otp_window_minutes: z.coerce.number().int().min(5).max(60),
+      discount_3m_percent: z.coerce.number().int().min(0).max(90),
+      discount_12m_percent: z.coerce.number().int().min(0).max(90),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) finish(form, { err: "Check the numbers: percentages are whole numbers from 0 to 500." });
+
+  // Call costs and prices are typed in naira and stored in kobo.
+  const naira = (key: string) => {
+    const raw = String(form.get(key) ?? "").trim();
+    return raw === "" ? 0 : parseNairaToKobo(raw);
+  };
+  const callFields = {
+    call_forward_cost_kobo_per_min: naira("call_forward_cost"),
+    call_out_cost_kobo_per_min: naira("call_out_cost"),
+    call_forward_kobo_per_min: naira("call_forward_price"),
+    call_out_kobo_per_min: naira("call_out_price"),
+  };
+  if (Object.values(callFields).some((v) => v === null)) finish(form, { err: "Enter call costs and prices in naira, e.g. 45 or 45.50." });
+
+  const rows = Object.entries({ ...parsed.data!, ...callFields }).map(([key, value]) => ({ key, value: String(value) }));
+  const { error } = await admin().from("settings").upsert(rows);
+  if (error) finish(form, { err: `Couldn’t save: ${error.message}` });
+  const repriced = await repriceAll();
+  await audit(me.id, "margins", { ...parsed.data, ...callFields, repriced });
+  const changed = repriced.otp + repriced.plans + repriced.calls;
+  finish(form, { msg: changed ? `Saved. ${changed} price${changed === 1 ? "" : "s"} updated to match your margins.` : "Saved. All prices already match your margins." });
+}
+
+export async function repriceNowAction(form: FormData) {
+  const me = await requireAdmin();
+  const r = await repriceAll();
+  await audit(me.id, "reprice", r);
+  const changed = r.otp + r.plans + r.calls;
+  finish(form, { msg: changed ? `${changed} price${changed === 1 ? "" : "s"} updated.` : "All prices already match your margins." });
+}
+
+/** One Quick OTP row: cost, price (or follow the margin), on sale. */
+export async function savePriceAction(form: FormData) {
+  const me = await requireAdmin();
+  const id = z.coerce.number().int().positive().parse(form.get("id"));
+  const cost = usd.safeParse(form.get("cost"));
+  if (!cost.success) finish(form, { err: "Enter the provider cost in dollars, e.g. 0.25." });
+  const auto = form.get("auto") === "on";
+  const patch: Record<string, unknown> = { cost_usd: cost.data, auto_price: auto, active: form.get("active") === "on", updated_at: new Date().toISOString() };
+  if (!auto) {
+    const price = parseNairaToKobo(String(form.get("price") ?? ""));
+    if (!price) finish(form, { err: "Enter a price in naira, or tick “Follow margin”." });
+    patch.price_kobo = price;
+  }
+  await admin().from("price_list").update(patch).eq("id", id);
+  if (auto) await repriceAll();
+  revalidateTag("catalogue", "max");
+  await audit(me.id, "price", { id, ...patch });
+  finish(form, { msg: "Price saved." });
+}
+
+export async function addPriceAction(form: FormData) {
+  const me = await requireAdmin();
+  const parsed = z
+    .object({
+      provider: z.enum(["textverified", "5sim"]),
+      service: z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{1,40}$/, "App code: lowercase letters, e.g. whatsapp"),
+      country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Country: two letters, e.g. GB"),
+      provider_service: z.string().trim().min(1).max(60),
+      provider_country: z.string().trim().min(1).max(60),
+      cost: usd,
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) finish(form, { err: parsed.error.issues[0]?.message ?? "Check the new price." });
+  const p = parsed.data!;
+  if (p.provider === "textverified" && p.country !== "US") finish(form, { err: "TextVerified sells US numbers only. Use 5sim for other countries." });
+  const { error } = await admin().from("price_list").insert({
+    provider: p.provider,
+    service: p.service,
+    country: p.country,
+    provider_service: p.provider_service,
+    provider_country: p.provider_country,
+    cost_usd: p.cost,
+    price_kobo: 100, // replaced straight away by the margin
+    auto_price: true,
+    active: true,
+  });
+  if (error) finish(form, { err: error.code === "23505" ? "That app and country already has a price. Edit it in the table." : `Couldn’t add it: ${error.message}` });
+  await repriceAll();
+  await audit(me.id, "add-price", p);
+  finish(form, { msg: "Added. Its price follows your Quick OTP margin." });
+}
+
+/** One monthly plan: cost, price (or follow the margin), stock, on sale. */
+export async function savePlanAction(form: FormData) {
+  const me = await requireAdmin();
+  const country = z.string().regex(/^[A-Z]{2}$/).parse(form.get("country"));
+  const plan = z.enum(["sms", "sms_calls"]).parse(form.get("plan"));
+  const rawCost = String(form.get("cost") ?? "").trim();
+  const cost = rawCost === "" ? null : usd.safeParse(rawCost);
+  if (cost && !cost.success) finish(form, { err: "Enter the monthly cost in dollars, e.g. 1.00, or leave it empty." });
+  const stock = z.coerce.number().int().min(0).max(100000).safeParse(form.get("stock"));
+  if (!stock.success) finish(form, { err: "Stock must be a whole number." });
+  const auto = form.get("auto") === "on" && cost !== null;
+  const patch: Record<string, unknown> = { cost_usd: cost ? cost.data : null, auto_price: auto, stock: stock.data, active: form.get("active") === "on" };
+  if (!auto) {
+    const price = parseNairaToKobo(String(form.get("price") ?? ""));
+    if (!price) finish(form, { err: "Enter a price in naira, or add a cost and tick “Follow margin”." });
+    patch.price_kobo = price;
+  }
+  await admin().from("monthly_plans").update(patch).eq("country", country).eq("plan", plan);
+  if (auto) await repriceAll();
+  revalidateTag("catalogue", "max");
+  await audit(me.id, "plan", { country, plan, ...patch });
+  finish(form, { msg: "Plan saved." });
+}
+
+export async function addPlanAction(form: FormData) {
+  const me = await requireAdmin();
+  const parsed = z
+    .object({
+      country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Country: two letters, e.g. GB"),
+      country_name: z.string().trim().max(60).optional(),
+      plan: z.enum(["sms", "sms_calls"]),
+      cost: usd,
+      stock: z.coerce.number().int().min(0).max(100000),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) finish(form, { err: parsed.error.issues[0]?.message ?? "Check the new plan." });
+  const p = parsed.data!;
+  const { error } = await admin().from("monthly_plans").insert({
+    country: p.country,
+    country_name: p.country_name || COUNTRIES[p.country] || p.country,
+    plan: p.plan,
+    cost_usd: p.cost,
+    price_kobo: 100, // replaced straight away by the margin
+    auto_price: true,
+    stock: p.stock,
+    active: true,
+  });
+  if (error) finish(form, { err: error.code === "23505" ? "That country already has this plan. Edit it in the table." : `Couldn’t add it: ${error.message}` });
+  await repriceAll();
+  await audit(me.id, "add-plan", p);
+  finish(form, { msg: "Plan added. Its price follows your monthly number margin." });
+}
+
+// ───────────── Quick OTP reports ─────────────
+
+/** Refund a reported order. Same reference as the automatic refund, so it can never pay twice. */
+export async function refundOrderAction(form: FormData) {
+  const me = await requireAdmin();
+  const id = z.uuid().parse(form.get("id"));
+  const db = admin();
+  const { data: order } = await db.from("otp_orders").select("id, user_id, price_kobo, service").eq("id", id).maybeSingle<{ id: string; user_id: string; price_kobo: number; service: string }>();
+  if (!order) finish(form, { err: "Order not found." });
+  const r = await walletApply(order!.user_id, Number(order!.price_kobo), "refund", `otp-refund:${id}`, `Refund for Quick OTP (${order!.service})`, "Wallet");
+  await db.from("otp_orders").update({ status: "refunded" }).eq("id", id);
+  await refundSale(`otp:${id}`);
+  await audit(me.id, "refund", { id, applied: r.applied });
+  finish(form, { msg: r.applied ? "Refunded to the user’s wallet." : "This order was already refunded." });
+}
+
+export async function dismissReportAction(form: FormData) {
+  const me = await requireAdmin();
+  const id = z.uuid().parse(form.get("id"));
+  await admin().from("otp_orders").update({ reported_at: null }).eq("id", id);
+  await audit(me.id, "dismiss-report", { id });
+  finish(form, { msg: "Report closed without a refund." });
+}
+
+// ───────────── Users ─────────────
+
+/** Manual wallet correction. The reference is minted when the form renders, so a double submit applies once. */
+export async function adjustWalletAction(form: FormData) {
+  const me = await requireAdmin();
+  const parsed = z
+    .object({
+      userId: z.uuid(),
+      ref: z.string().regex(/^[0-9a-f]{32}$/),
+      direction: z.enum(["credit", "debit"]),
+      amount: z.string(),
+      note: z.string().trim().min(4).max(140),
+    })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) finish(form, { err: "Enter an amount and a reason of at least 4 characters." });
+  const { userId, ref, direction, amount, note } = parsed.data!;
+  const kobo = parseNairaToKobo(amount);
+  if (!kobo || kobo <= 0) finish(form, { err: "Enter an amount in naira." });
+  try {
+    await walletApply(userId, direction === "credit" ? kobo! : -kobo!, "adjustment", `adjust:${ref}`, note, "Adjustment by Numbunner");
+  } catch (e) {
+    if (e instanceof InsufficientFundsError) finish(form, { err: "That would take the wallet below ₦0." });
+    throw e;
+  }
+  await audit(me.id, "adjust", { userId, direction, kobo, note });
+  finish(form, { msg: "Wallet updated." });
+}
+
+export async function setAdminAction(form: FormData) {
+  const me = await requireAdmin();
+  const userId = z.uuid().parse(form.get("userId"));
+  const make = form.get("make") === "1";
+  if (!make && userId === me.id) finish(form, { err: "You can’t remove your own admin access." });
+  const db = admin();
+  if (make) await db.from("admins").upsert({ user_id: userId }, { onConflict: "user_id", ignoreDuplicates: true });
+  else await db.from("admins").delete().eq("user_id", userId);
+  await audit(me.id, make ? "grant-admin" : "revoke-admin", { userId });
+  finish(form, { msg: make ? "They’re now an admin." : "Admin access removed." });
+}
