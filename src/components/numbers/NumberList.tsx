@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Badge, ButtonLink } from "@/components/ui";
+import { Badge, ButtonLink, CountryFlag } from "@/components/ui";
 import { countryName } from "@/lib/catalog";
 import { formatPhone } from "@/lib/format";
 import type { NumberRow } from "@/lib/types";
@@ -28,9 +28,7 @@ export function NumberList({ numbers, selectedId }: { numbers: NumberRow[]; sele
         {numbers.map((n) => (
           <li key={n.id}>
             <Link href={`/dashboard?number=${n.id}`} className={s.item} aria-current={n.id === selectedId ? "true" : undefined} scroll={false}>
-              <span className="tile" aria-hidden="true">
-                {n.country}
-              </span>
+              <CountryFlag code={n.country} />
               <span className={s.itemBody}>
                 <span className="t-mono">{formatPhone(n.phone_e164)}</span>
                 <span className="t-small c-secondary">

@@ -36,12 +36,12 @@ export function countryName(iso: string) {
 }
 
 /** Guess the app a message came from, for the inbox tile ("W", "G", …). */
-export function guessSender(from: string, body: string): { name: string; initial: string } {
+export function guessSender(from: string, body: string): { slug: string; name: string; initial: string } {
   const text = `${from} ${body}`.toLowerCase();
   for (const [slug, s] of Object.entries(SERVICES)) {
-    if (slug !== "other" && slug !== "x" && text.includes(slug)) return s;
+    if (slug !== "other" && slug !== "x" && text.includes(slug)) return { slug, ...s };
   }
-  if (/\btwitter\b|\bx\.com\b/.test(text)) return SERVICES.x;
+  if (/\btwitter\b|\bx\.com\b/.test(text)) return { slug: "x", ...SERVICES.x };
   const name = from.startsWith("+") ? from : from || "Unknown";
-  return { name, initial: name.replace(/[^A-Za-z0-9]/g, "").charAt(0).toUpperCase() || "#" };
+  return { slug: "", name, initial: name.replace(/[^A-Za-z0-9]/g, "").charAt(0).toUpperCase() || "#" };
 }

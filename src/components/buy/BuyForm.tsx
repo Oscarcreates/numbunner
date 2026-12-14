@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { buyNumberAction, type ActionState } from "@/app/(app)/actions";
-import { Button, Icon, Notice, OptionCard, SearchBox, SubmitButton, ui } from "@/components/ui";
+import { Button, CountryFlag, Icon, Notice, OptionCard, SearchBox, SubmitButton, ui } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
 import { formatPhone } from "@/lib/format";
 import type { CountryRow } from "@/lib/catalog-data";
@@ -104,7 +104,7 @@ export function BuyForm({
                 aside={<span className="t-small c-secondary" style={{ whiteSpace: "nowrap" }}>from <span className={s.price}>{formatNaira(Math.min(x.sms ?? Infinity, x.smsCalls ?? Infinity))}</span> a month</span>}
               >
                 <span className={s.optionMain}>
-                  <span className="tile" aria-hidden="true">{x.country}</span>
+                  <CountryFlag code={x.country} />
                   <span className={s.optionText}>
                     <span className="t-semibold">{x.name}</span>
                     <span className="t-small c-secondary">{x.stock} numbers in stock</span>

@@ -9,3 +9,4 @@ export { CopyCode, CopyText, CopyIcon } from "./CopyButton";
 export { Footer } from "./Footer";
 export { Tabs } from "./Tabs";
 export { default as ui } from "./ui.module.css";
+export { AppLogo, CountryFlag } from "./Logos";

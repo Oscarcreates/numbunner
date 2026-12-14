@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Badge, type Tone } from "@/components/ui";
+import { AppLogo, Badge, type Tone } from "@/components/ui";
 import { QuickOtpForm } from "@/components/buy/QuickOtpForm";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { getOtpPrices } from "@/lib/catalog-data";
@@ -56,13 +56,16 @@ async function Content({ searchParams }: Pick<PageProps<"/quick-otp">, "searchPa
       <ul className={s.recent}>
         {recent.map((o) => (
           <li key={o.id}>
-            <Link href={`/quick-otp/${o.id}`} className="stack-1" style={{ textDecoration: "none", gap: 0, minHeight: "2.75rem" }}>
-              <span className="t-semibold">
-                {serviceName(o.service)}, {countryName(o.country)}
-              </span>
-              <span className="t-small c-secondary">
-                {o.code ? `Code ${o.code}, ` : o.status === "waiting" ? "Waiting for a code, " : "No code arrived, "}
-                {relativeTime(o.created_at).toLowerCase()}
+            <Link href={`/quick-otp/${o.id}`} className="row-3" style={{ textDecoration: "none", minHeight: "2.75rem", flexWrap: "nowrap", minWidth: 0 }}>
+              <AppLogo slug={o.service} />
+              <span className="stack-1" style={{ gap: 0, minWidth: 0 }}>
+                <span className="t-semibold">
+                  {serviceName(o.service)}, {countryName(o.country)}
+                </span>
+                <span className="t-small c-secondary">
+                  {o.code ? `Code ${o.code}, ` : o.status === "waiting" ? "Waiting for a code, " : "No code arrived, "}
+                  {relativeTime(o.created_at).toLowerCase()}
+                </span>
               </span>
             </Link>
             <Badge tone={STATUS[o.status].tone}>{STATUS[o.status].label}</Badge>

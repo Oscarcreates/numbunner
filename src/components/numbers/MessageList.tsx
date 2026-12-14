@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/browser";
-import { CopyCode, Empty } from "@/components/ui";
+import { AppLogo, CopyCode, Empty } from "@/components/ui";
 import { guessSender } from "@/lib/catalog";
 import { relativeTime } from "@/lib/format";
 import type { MessageRow } from "@/lib/types";
@@ -55,9 +55,7 @@ export function MessageList({ numberId, initial }: { numberId: string; initial: 
           const sender = guessSender(m.from, m.body);
           return (
             <li key={m.id} className={`${s.message} ${m.id === fresh ? `${s.messageNew} reveal` : ""}`}>
-              <span className="tile tile--white" aria-hidden="true">
-                {sender.initial}
-              </span>
+              <AppLogo slug={sender.slug} fallback={sender.initial} white />
               <div className={s.messageBody}>
                 <p className="row-2">
                   <span className="t-semibold">{sender.name}</span>

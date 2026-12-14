@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useActionState, useMemo, useState, type ReactNode } from "react";
 import { buyOtpAction, type ActionState } from "@/app/(app)/actions";
-import { Icon, Notice, OptionCard, SearchBox, SubmitButton } from "@/components/ui";
-import { SERVICES, countryName, serviceInitial, serviceName } from "@/lib/catalog";
+import { AppLogo, CountryFlag, Icon, Notice, OptionCard, SearchBox, SubmitButton } from "@/components/ui";
+import { SERVICES, countryName, serviceName } from "@/lib/catalog";
 import { formatNaira } from "@/lib/money";
 import type { PriceRow } from "@/lib/types";
 import s from "./buy.module.css";
@@ -78,7 +78,7 @@ export function QuickOtpForm({
                 }}
               >
                 <span className={s.optionMain}>
-                  <span className="tile" aria-hidden="true">{serviceInitial(a.slug)}</span>
+                  <AppLogo slug={a.slug} />
                   <span className={s.optionText}>
                     <span className="t-semibold">{serviceName(a.slug)}</span>
                     <span className="t-small c-secondary">from {formatNaira(a.from)}</span>
@@ -112,7 +112,7 @@ export function QuickOtpForm({
                 aside={<span className={s.price}>{formatNaira(c.price_kobo)}</span>}
               >
                 <span className={s.optionMain}>
-                  <span className="tile" aria-hidden="true">{c.country}</span>
+                  <CountryFlag code={c.country} />
                   <span className={s.optionText}>
                     <span className="t-semibold">{countryName(c.country)}</span>
                     <span className="t-small c-secondary">{c.stock > 0 ? `${c.stock} numbers ready` : "None ready right now"}</span>

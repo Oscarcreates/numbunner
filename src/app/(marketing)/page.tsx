@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ButtonLink, Icon, ui } from "@/components/ui";
+import { ButtonLink, CountryFlag, Icon, ui } from "@/components/ui";
 import { NumberPreview } from "@/components/NumberPreview";
 import { getMonthlyCountries, cheapestOtpKobo } from "@/lib/catalog-data";
 import { formatNaira } from "@/lib/money";
@@ -84,9 +84,7 @@ export default async function Landing() {
                   <tr key={c.country}>
                     <td>
                       <span className={s.country}>
-                        <span className="tile" aria-hidden="true">
-                          {c.country}
-                        </span>
+                        <CountryFlag code={c.country} />
                         {c.name}
                       </span>
                     </td>
