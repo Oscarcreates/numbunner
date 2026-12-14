@@ -35,6 +35,17 @@
   line-height: 1.5rem;
   white-space: nowrap;
 }
+/* "from ₦10,500 a month": one line where it fits, wraps under the price on phones. */
+.fromPrice {
+  text-align: right;
+  white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .fromPrice {
+    white-space: normal;
+    max-width: 7.5rem;
+  }
+}
 .planCard {
   align-items: flex-start;
 }

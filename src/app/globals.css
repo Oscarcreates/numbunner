@@ -373,6 +373,11 @@ textarea {
   object-fit: cover;
 }
 
+/* Fieldsets default to min-width: min-content, which lets wide content push a card past a phone screen. */
+fieldset {
+  min-width: 0;
+}
+
 /* Key / value list used in summaries. Lines only on totals. */
 .kv {
   display: flex;

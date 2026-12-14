@@ -101,7 +101,7 @@ export function BuyForm({
                 value={x.country}
                 checked={country === x.country}
                 onChange={() => choose(x.country)}
-                aside={<span className="t-small c-secondary" style={{ whiteSpace: "nowrap" }}>from <span className={s.price}>{formatNaira(Math.min(x.sms ?? Infinity, x.smsCalls ?? Infinity))}</span> a month</span>}
+                aside={<span className={`t-small c-secondary ${s.fromPrice}`}>from <span className={s.price}>{formatNaira(Math.min(x.sms ?? Infinity, x.smsCalls ?? Infinity))}</span> a month</span>}
               >
                 <span className={s.optionMain}>
                   <CountryFlag code={x.country} />
