@@ -146,3 +146,145 @@
     grid-column: 1 / -1;
   }
 }
+
+/* ——— Dialer ——— */
+.dialer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  max-width: 20rem;
+  margin-inline: auto;
+  width: 100%;
+}
+.display {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 3.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.displayInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: var(--s-2) 3rem;
+  text-align: center;
+  font-family: var(--font-mono-family);
+  font-size: 1.5rem;
+  line-height: 2.25rem;
+  color: var(--text);
+}
+.displayInput::placeholder {
+  font-family: inherit;
+  font-size: 1rem;
+  color: var(--text-muted);
+}
+.displayInput:focus-visible {
+  outline: 3px solid var(--brand-strong);
+  outline-offset: 2px;
+  border-radius: var(--r-control);
+}
+.backspace {
+  position: absolute;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.backspace:hover {
+  background: var(--canvas);
+  color: var(--text);
+}
+.dialHint {
+  min-height: 1.3125rem; /* reserve the line: no layout shift */
+  text-align: center;
+}
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s-3);
+}
+.key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.75rem;
+  border: 0;
+  border-radius: var(--r-control);
+  background: var(--subtle);
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.key:hover {
+  background: var(--line);
+}
+.key:active {
+  background: var(--line);
+  filter: brightness(0.94);
+}
+.keyDigit {
+  font-size: 1.5rem;
+  line-height: 1.75rem;
+  font-weight: 500;
+}
+.keySub {
+  min-height: 0.875rem;
+  font-size: 0.625rem;
+  line-height: 0.875rem;
+  letter-spacing: 0.12em;
+  color: var(--text-secondary);
+}
+.callBtn,
+.hangup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: 3rem;
+  margin-top: var(--s-2);
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--text-inverse);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.callBtn {
+  background: var(--brand);
+}
+.callBtn:hover {
+  background: var(--brand-hover);
+}
+.callBtn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+.hangup {
+  background: var(--danger);
+}
+.key:focus-visible,
+.callBtn:focus-visible,
+.hangup:focus-visible,
+.backspace:focus-visible {
+  outline: 3px solid var(--brand-strong);
+  outline-offset: 2px;
+}
+
+/* On phones the keypad comes first, above the call log. */
+@media (max-width: 63.99rem) {
+  .dialColumn {
+    order: -1;
+  }
+}

@@ -35,8 +35,8 @@ export function NumberHeader({
         <Tabs
           label="Number sections"
           items={[
+            ...(number.plan === "sms_calls" ? [{ href: `${base}/calls`, label: "Make call", current: tab === "calls" }] : []),
             { href: base, label: `Messages (${counts.messages})`, current: tab === "messages" },
-            ...(number.plan === "sms_calls" ? [{ href: `${base}/calls`, label: `Calls (${counts.calls})`, current: tab === "calls" }] : []),
             { href: `${base}/settings`, label: "Settings", current: tab === "settings" },
           ]}
         />

@@ -13,6 +13,8 @@ type RtcCall = {
   options: { remoteCallerNumber?: string; remoteCallerName?: string };
   answer: () => Promise<void>;
   hangup: () => Promise<void>;
+  /** Send a keypad tone (DTMF) on a live call. */
+  dtmf?: (digit: string) => void;
 };
 type RtcClient = {
   on: (event: string, cb: (arg: unknown) => void) => void;
@@ -86,7 +88,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
         if (c.state === "hangup" || c.state === "destroy") {
           setCall(null);
           setRingingSince(null);
-        } else setCall({ ...c, answer: () => c.answer(), hangup: () => c.hangup() } as RtcCall);
+        } else setCall({ ...c, answer: () => c.answer(), hangup: () => c.hangup(), dtmf: (d: string) => c.dtmf?.(d) } as RtcCall);
       });
       await client.connect();
       // Tokens are short-lived: reconnect with a fresh one every 20 minutes.

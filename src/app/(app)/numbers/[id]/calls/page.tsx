@@ -14,8 +14,12 @@ import { getSettings } from "@/lib/settings";
 import { formatNaira } from "@/lib/money";
 import { formatDuration, formatPhone, formatTime, formatDay, relativeTime } from "@/lib/format";
 import type { CallRow } from "@/lib/types";
+import { countryName } from "@/lib/catalog";
 import { loadNumber, Crumbs } from "../shared";
 import s from "@/components/calls/calls.module.css";
+
+/** “your Canadian number”, “your US number”. */
+const COUNTRY_ADJECTIVE: Record<string, string> = { US: "US", GB: "UK", CA: "Canadian", NL: "Dutch", FR: "French", DE: "German", ID: "Indonesian", NG: "Nigerian" };
 
 const RESULT: Record<CallRow["result"], { label: string; tone: Tone }> = {
   answered: { label: "Answered", tone: "success" },
@@ -52,15 +56,15 @@ async function Content({ params, searchParams }: Pick<PageProps<"/numbers/[id]/c
     const { data } = await admin().storage.from("recordings").createSignedUrl(voicemail.recording_path, 600);
     audioUrl = data?.signedUrl ?? null;
   }
-  const countryLabel = number.country === "US" ? "US" : number.country === "GB" ? "UK" : number.country;
+  const countryLabel = COUNTRY_ADJECTIVE[number.country] ?? countryName(number.country);
   const pretty = formatPhone(number.phone_e164);
 
   return (
     <div className="stack-5">
       <div className="stack-2">
         <Crumbs phone={number.phone_e164} />
-        <h1 className="t-h1">Calls</h1>
-        <p className="c-secondary">Answer calls to your {countryLabel} number in the browser, or forward them to your Nigerian phone.</p>
+        <h1 className="t-h1">Make call</h1>
+        <p className="c-secondary">Dial anyone from your {countryLabel} number. Calls to it ring here in the browser, or forward to your Nigerian phone.</p>
       </div>
 
       <div className="split">
@@ -164,7 +168,26 @@ async function Content({ params, searchParams }: Pick<PageProps<"/numbers/[id]/c
           ) : null}
         </div>
 
-        <div className="stack-5">
+        <div className={`stack-5 ${s.dialColumn}`}>
+          <section id="make-call" className="card stack-4" aria-labelledby="make-call-title">
+            <div className="stack-1">
+              <h2 id="make-call-title" className="t-h3">
+                Keypad
+              </h2>
+              <p className="t-small c-secondary">The person you call sees {pretty}.</p>
+            </div>
+            <MakeCall
+              key={typeof sp.to === "string" ? sp.to : ""}
+              numberId={number.id}
+              numberCountry={number.country}
+              countryLabel={countryLabel}
+              initialTo={typeof sp.to === "string" ? sp.to : ""}
+              priceNote={`Calls cost ${formatNaira(settings.call_out_kobo_per_min)} a minute, charged from your wallet when the call ends.`}
+            />
+            <p className="t-small c-secondary" style={{ textAlign: "center" }}>
+              Need credit? <Link className="link-inline" href="/wallet">Top up your wallet</Link>.
+            </p>
+          </section>
           <section className="card stack-4" aria-labelledby="call-settings">
             <div className="stack-1">
               <h2 id="call-settings" className="t-h3">
@@ -179,24 +202,6 @@ async function Content({ params, searchParams }: Pick<PageProps<"/numbers/[id]/c
               voicemail={number.voicemail}
               forwardPriceNote={`Forwarded calls cost ${formatNaira(settings.call_forward_kobo_per_min)} a minute from your wallet. Calls answered in the browser are free.`}
             />
-          </section>
-          <section id="make-call" className="card stack-4" aria-labelledby="make-call-title">
-            <div className="stack-1">
-              <h2 id="make-call-title" className="t-h3">
-                Make a call
-              </h2>
-              <p className="t-small c-secondary">The person you call sees {pretty}.</p>
-            </div>
-            <MakeCall
-              key={typeof sp.to === "string" ? sp.to : ""}
-              numberId={number.id}
-              countryLabel={countryLabel}
-              initialTo={typeof sp.to === "string" ? sp.to : ""}
-              priceNote={`Calls cost ${formatNaira(settings.call_out_kobo_per_min)} a minute, charged from your wallet when the call ends.`}
-            />
-            <p className="t-small c-secondary">
-              Need credit? <Link className="link-inline" href="/wallet">Top up your wallet</Link>.
-            </p>
           </section>
         </div>
       </div>
