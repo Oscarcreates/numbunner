@@ -41,7 +41,7 @@ Pages that read public prices render without keys (empty catalogue). Anything si
 | Telnyx | Messaging profile, inbound webhook | `APP_URL/api/webhooks/telnyx/messaging` |
 | Telnyx | Call Control app webhook | `APP_URL/api/webhooks/telnyx/voice` |
 | Telnyx | Credential connection | Its id goes in `TELNYX_CREDENTIAL_CONNECTION_ID` (browser calling) |
-| TextVerified | Webhook (optional) | `APP_URL/api/webhooks/textverified`, event `v2.sms.received` |
+| TextVerified | Webhook (optional) | `https://www.numbunner.online/api/webhooks/textverified`, event `v2.sms.received` |
 
 5sim has no webhooks. Its orders are polled by the order page (through our API, at most every 5 seconds) and by the per-minute job.
 
@@ -74,3 +74,4 @@ See `/help#api`. Use `Authorization: Bearer nm_live_…`, limited to 60 requests
 - 5sim reports prices in the currency of the account, which can be roubles or dollars. The 5-minute price sync treats `cost` as USD. If your 5sim account is in roubles, convert `cost` in `/api/cron/balances` first, or turn the sync off and set prices by hand in `/admin`.
 - Telnyx `GET /balance` (used only for the low-balance alert) and the `/phone_numbers?filter[phone_number]` lookup weren't in the docs we checked. Confirm both against your account.
 - TextVerified webhooks: check whether the signing key is the full `whsec_…` string, and that `reservationId` matches the verification id we store.
+- TextVerified: US costs and stock come from its price and inventory checks (hourly, or **Refresh US costs** in /admin/pricing). Rows whose app code TextVerified doesn't list are taken off sale. To test without spending credit, add a US row with app code `test_success` (a code arrives at once) or `test_no_numbers` (out of stock), then remove it.

@@ -10,7 +10,8 @@ import type { MonthlyPlan, PriceRow } from "@/lib/types";
 import { PageHead, adminStyles as s } from "@/components/admin/bits";
 import { Badge, Empty, Field, Notice, SubmitButton, ui } from "@/components/ui";
 import { PageSkeleton } from "@/components/PageSkeleton";
-import { addPlanAction, addPriceAction, repriceNowAction, saveMarginsAction, savePlanAction, savePriceAction } from "../actions";
+import { textverifiedServices } from "@/lib/providers/textverified";
+import { addPlanAction, addPriceAction, repriceNowAction, saveMarginsAction, savePlanAction, savePriceAction, syncTextVerifiedAction } from "../actions";
 
 export const metadata: Metadata = { title: "Pricing and profit" };
 
@@ -22,6 +23,21 @@ export default function PricingPage() {
     <Suspense fallback={<PageSkeleton side={false} />}>
       <Content />
     </Suspense>
+  );
+}
+
+/** Suggestions for the app code field. Silent when TextVerified isn’t set up yet. */
+async function TextVerifiedCodes() {
+  const list = await textverifiedServices().catch(() => []);
+  if (!list.length) return null;
+  return (
+    <datalist id="tv-services">
+      {list.map((x) => (
+        <option key={x.serviceName} value={x.serviceName}>
+          {x.description ?? x.serviceName}
+        </option>
+      ))}
+    </datalist>
   );
 }
 
@@ -168,12 +184,18 @@ async function Content() {
         <div className={s.head}>
           <div className="stack-1">
             <h2 id="otp-prices" className="t-h2">Quick OTP prices</h2>
-            <p className="c-secondary t-small">5sim costs refresh every 5 minutes. Enter TextVerified costs yourself from your TextVerified price list.</p>
+            <p className="c-secondary t-small">5sim costs refresh every 5 minutes. US (TextVerified) costs and stock refresh every hour.</p>
           </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--s-3)" }}>
+          <form action={syncTextVerifiedAction}>
+            <input type="hidden" name="back" value={BACK} />
+            <SubmitButton variant="secondary">Refresh US costs</SubmitButton>
+          </form>
           <form action={repriceNowAction}>
             <input type="hidden" name="back" value={BACK} />
             <SubmitButton variant="secondary">Update all prices now</SubmitButton>
           </form>
+          </div>
         </div>
         {prices.length ? (
           <div className={`card card--flush ${ui.tableWrap}`}>
@@ -258,10 +280,13 @@ async function Content() {
                   {Object.entries(COUNTRIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </div>
-              <Field id="np-ps" name="provider_service" label="Provider’s app code" placeholder="e.g. whatsapp" hint="As the provider names it" required />
-              <Field id="np-pc" name="provider_country" label="Provider’s country code" placeholder="e.g. england" hint="5sim uses names like england, usa" required />
-              <Field id="np-cost" name="cost" label="Your cost ($)" inputMode="decimal" placeholder="0.25" required />
+              <Field id="np-ps" name="provider_service" label="Provider’s app code" placeholder="e.g. whatsapp" hint="As the provider names it. TextVerified codes are suggested as you type." list="tv-services" autoComplete="off" required />
+              <Field id="np-pc" name="provider_country" label="Provider’s country code" placeholder="e.g. england" hint="5sim only, e.g. england or usa. Leave empty for TextVerified." />
+              <Field id="np-cost" name="cost" label="Your cost ($)" inputMode="decimal" placeholder="0.25" hint="Leave empty for TextVerified: we ask it for today’s price." />
             </div>
+            <Suspense fallback={null}>
+              <TextVerifiedCodes />
+            </Suspense>
             <div><SubmitButton variant="secondary">Add price</SubmitButton></div>
           </form>
         </details>

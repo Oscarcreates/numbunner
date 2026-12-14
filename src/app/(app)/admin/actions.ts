@@ -10,6 +10,9 @@ import { parseNairaToKobo } from "@/lib/money";
 import { logProvider } from "@/lib/log";
 import { repriceAll } from "@/lib/pricing";
 import { refundSale } from "@/lib/sales";
+import { syncTextVerified } from "@/lib/textverified-sync";
+import { textverifiedPrice, textverifiedServices, type TextVerifiedService } from "@/lib/providers/textverified";
+import { MissingEnvError } from "@/lib/env";
 import { COUNTRIES } from "@/lib/catalog";
 
 // ───────────── Helpers ─────────────
@@ -111,34 +114,86 @@ export async function savePriceAction(form: FormData) {
 
 export async function addPriceAction(form: FormData) {
   const me = await requireAdmin();
+  const isTv = form.get("provider") === "textverified";
   const parsed = z
     .object({
       provider: z.enum(["textverified", "5sim"]),
       service: z.string().trim().toLowerCase().regex(/^[a-z0-9_-]{1,40}$/, "App code: lowercase letters, e.g. whatsapp"),
       country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, "Country: two letters, e.g. GB"),
-      provider_service: z.string().trim().min(1).max(60),
-      provider_country: z.string().trim().min(1).max(60),
-      cost: usd,
+      provider_service: z.string().trim().min(1, "Enter the provider’s app code.").max(60),
+      provider_country: isTv ? z.string().trim().max(60).optional() : z.string().trim().min(1, "Enter the provider’s country code.").max(60),
+      // TextVerified quotes its own price, so the cost can be left empty there.
+      cost: isTv ? z.union([z.literal(""), usd]).optional() : usd,
     })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) finish(form, { err: parsed.error.issues[0]?.message ?? "Check the new price." });
   const p = parsed.data!;
-  if (p.provider === "textverified" && p.country !== "US") finish(form, { err: "TextVerified sells US numbers only. Use 5sim for other countries." });
+  if (isTv && p.country !== "US") finish(form, { err: "TextVerified sells US numbers only. Use 5sim for other countries." });
+
+  let cost = p.cost ? Number(p.cost) : null;
+  let providerService = p.provider_service;
+  let note = "";
+  if (isTv) {
+    const checked = await checkTextVerifiedService(p.provider_service);
+    if ("err" in checked) finish(form, { err: checked.err });
+    else {
+      providerService = checked.serviceName;
+      cost ??= checked.price;
+      if (checked.noRefund) note = " TextVerified never refunds this app if no code arrives, so a customer refund comes out of your profit.";
+    }
+  }
+
   const { error } = await admin().from("price_list").insert({
     provider: p.provider,
     service: p.service,
     country: p.country,
-    provider_service: p.provider_service,
-    provider_country: p.provider_country,
-    cost_usd: p.cost,
+    provider_service: providerService,
+    provider_country: isTv ? "US" : p.provider_country,
+    cost_usd: cost,
     price_kobo: 100, // replaced straight away by the margin
     auto_price: true,
     active: true,
   });
   if (error) finish(form, { err: error.code === "23505" ? "That app and country already has a price. Edit it in the table." : `Couldn’t add it: ${error.message}` });
   await repriceAll();
-  await audit(me.id, "add-price", p);
-  finish(form, { msg: "Added. Its price follows your Quick OTP margin." });
+  await audit(me.id, "add-price", { ...p, provider_service: providerService, cost });
+  finish(form, { msg: `Added. Its price follows your Quick OTP margin.${note}` });
+}
+
+/** Look up a TextVerified app code and today’s price. Returns a message instead of throwing. */
+async function checkTextVerifiedService(code: string) {
+  try {
+    // test_* names are TextVerified’s free mock apps: never listed, but they price and sell.
+    const list = code.startsWith("test_") ? [{ serviceName: code, description: null }] : await textverifiedServices();
+    const svc: TextVerifiedService | undefined = list.find((x) => x.serviceName.toLowerCase() === code.toLowerCase());
+    if (!svc) return { err: `TextVerified doesn’t list “${code}”. Pick a code from the list, or use servicenotlisted.` };
+    const price = await textverifiedPrice(svc.serviceName);
+    return { serviceName: svc.serviceName, price, noRefund: svc.refundability === "neverRefundable" };
+  } catch (e) {
+    if (e instanceof MissingEnvError) return { err: e.message };
+    return { err: "TextVerified didn’t answer. Check its keys in Vercel, then try again." };
+  }
+}
+
+/** Pull today’s TextVerified cost and stock for every US row, then re-price. */
+export async function syncTextVerifiedAction(form: FormData) {
+  const me = await requireAdmin();
+  let result: Awaited<ReturnType<typeof syncTextVerified>> | null = null;
+  let err = "";
+  try {
+    result = await syncTextVerified();
+  } catch (e) {
+    err = e instanceof MissingEnvError ? e.message : "TextVerified didn’t answer. Check its keys in Vercel, then try again.";
+  }
+  if (!result) finish(form, { err });
+  const r = result!;
+  const repriced = await repriceAll();
+  await audit(me.id, "textverified-sync", { ...r, repriced });
+  const parts = [`Updated ${r.updated} US price${r.updated === 1 ? "" : "s"} from TextVerified.`];
+  if (r.unknown.length) parts.push(`Taken off sale because TextVerified doesn’t list them: ${r.unknown.join(", ")}.`);
+  if (r.failed.length) parts.push(`Couldn’t get a price for: ${r.failed.join(", ")}.`);
+  if (r.noRefund.length) parts.push(`Never refunded by TextVerified: ${r.noRefund.join(", ")}.`);
+  finish(form, r.unknown.length || r.failed.length ? { err: parts.join(" ") } : { msg: parts.join(" ") });
 }
 
 /** One monthly plan: cost, price (or follow the margin), stock, on sale. */

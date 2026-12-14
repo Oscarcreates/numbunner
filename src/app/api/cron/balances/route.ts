@@ -4,6 +4,7 @@ import { textverified } from "@/lib/providers/textverified";
 import { fivesim, fivesimPrice } from "@/lib/providers/fivesim";
 import { balanceUsd as telnyxBalance } from "@/lib/providers/telnyx";
 import { repriceAll } from "@/lib/pricing";
+import { syncTextVerified, type TextVerifiedSync } from "@/lib/textverified-sync";
 import { emails } from "@/lib/email";
 import type { PriceRow } from "@/lib/types";
 
@@ -40,8 +41,13 @@ export const { GET, POST } = cronHandler(async () => {
     await db.from("settings").upsert({ key: "low_balance_alerted", value: JSON.stringify(last) });
   }
 
-  // Refresh 5sim cost and stock, then re-price everything that follows the margin
-  // (rows with a custom price keep it). TextVerified rows keep the cost set in /admin.
+  // Refresh TextVerified (US) and 5sim cost and stock, then re-price everything that follows
+  // the margin (rows with a custom price keep it).
+  let textverifiedSync: TextVerifiedSync | { error: string } | null = null;
+  // Once an hour (this job runs every 5 minutes); the admin can also refresh on demand.
+  if (balances.textverified !== null && new Date().getUTCMinutes() < 5) {
+    textverifiedSync = await syncTextVerified().catch((e: Error) => ({ error: e.message }));
+  }
   const { data: rows } = await db.from("price_list").select("*").eq("provider", "5sim");
   let refreshed = 0;
   for (const r of (rows ?? []) as PriceRow[]) {
@@ -55,5 +61,5 @@ export const { GET, POST } = cronHandler(async () => {
     refreshed++;
   }
   const repriced = await repriceAll();
-  return { balances, alerted: low.map(([n]) => n), refreshed, repriced };
+  return { balances, alerted: low.map(([n]) => n), textverified: textverifiedSync, refreshed, repriced };
 });
