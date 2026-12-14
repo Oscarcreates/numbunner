@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button, Field } from "@/components/ui";
 import { usePhone } from "./PhoneProvider";
+import { PhoneStatus } from "./PhoneStatus";
 
 export function MakeCall({ numberId, countryLabel, priceNote, initialTo = "" }: { numberId: string; countryLabel: string; priceNote: string; initialTo?: string }) {
   const phone = usePhone();
@@ -18,8 +19,16 @@ export function MakeCall({ numberId, countryLabel, priceNote, initialTo = "" }: 
       setError("Enter the number with its country code, e.g. +1 212 555 0199");
       return;
     }
-    if (!phone?.ready) {
-      setError("Your browser isn’t connected for calls yet. Allow microphone access, then try again.");
+    if (!phone || phone.status === "off") {
+      setError("Calling from the browser isn’t available on this account yet.");
+      return;
+    }
+    if (!phone.ready) {
+      setError(phone.status === "connecting" ? "Your browser is still connecting. Try again in a few seconds." : "Your browser isn’t connected for calls. Reload the page and try again.");
+      return;
+    }
+    if (phone.mic !== "granted" && !(await phone.askMic())) {
+      setError("Allow your microphone to make calls. Check your browser’s site settings, then try again.");
       return;
     }
     setBusy(true);
@@ -32,6 +41,7 @@ export function MakeCall({ numberId, countryLabel, priceNote, initialTo = "" }: 
 
   return (
     <form onSubmit={submit} className="stack-4" noValidate>
+      <PhoneStatus />
       <Field
         id="call-to"
         label="Number to call"

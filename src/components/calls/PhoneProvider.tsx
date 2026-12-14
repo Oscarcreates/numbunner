@@ -21,9 +21,15 @@ type RtcClient = {
   remoteElement?: HTMLMediaElement | string;
 };
 
+export type MicState = "unknown" | "prompt" | "granted" | "denied";
+
 type PhoneState = {
   ready: boolean;
+  /** off: browser calling isn’t available for this account (no calls number, or not set up). */
   status: "off" | "connecting" | "ready" | "error";
+  mic: MicState;
+  /** Ask for the microphone now, so calls can connect straight away. */
+  askMic: () => Promise<boolean>;
   call: RtcCall | null;
   ringingSince: number | null;
   /** Ask the server to call `to` from `numberId`. The server rings this browser first, then connects. */
@@ -40,6 +46,7 @@ export const usePhone = () => useContext(PhoneContext);
  */
 export function PhoneProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<PhoneState["status"]>("off");
+  const [mic, setMic] = useState<MicState>("unknown");
   const [call, setCall] = useState<RtcCall | null>(null);
   const [ringingSince, setRingingSince] = useState<number | null>(null);
   const expectOutbound = useRef(false);
@@ -52,7 +59,12 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
 
     async function start() {
       const res = await fetch("/api/telnyx/token", { method: "POST" }).catch(() => null);
-      if (!res || res.status !== 200 || cancelled) return;
+      if (cancelled) return;
+      if (!res || (res.status !== 200 && res.status !== 204)) {
+        setStatus("error");
+        return;
+      }
+      if (res.status === 204) return; // no calls number, or browser calling not set up
       const token = await res.text();
       setStatus("connecting");
       const { TelnyxRTC } = await import("@telnyx/webrtc");
@@ -91,6 +103,33 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Read the microphone permission without prompting, and follow changes.
+  useEffect(() => {
+    let perm: PermissionStatus | null = null;
+    const update = () => perm && setMic(perm.state as MicState);
+    navigator.permissions
+      ?.query({ name: "microphone" as PermissionName })
+      .then((p) => {
+        perm = p;
+        update();
+        p.addEventListener("change", update);
+      })
+      .catch(() => undefined);
+    return () => perm?.removeEventListener("change", update);
+  }, []);
+
+  const askMic = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      setMic("granted");
+      return true;
+    } catch {
+      setMic("denied");
+      return false;
+    }
+  }, []);
+
   const placeCall = useCallback(async (numberId: string, to: string) => {
     expectOutbound.current = true;
     const res = await fetch("/api/calls/outbound", {
@@ -105,7 +144,7 @@ export function PhoneProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <PhoneContext value={{ ready: status === "ready", status, call, ringingSince, placeCall }}>
+    <PhoneContext value={{ ready: status === "ready", status, mic, askMic, call, ringingSince, placeCall }}>
       <audio ref={audio} autoPlay hidden />
       {children}
     </PhoneContext>
