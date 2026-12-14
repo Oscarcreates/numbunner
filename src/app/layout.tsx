@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? "https://numbunner.online"),
   title: { default: "Numbunner: foreign phone numbers, paid in naira", template: "%s · Numbunner" },
   description:
-    "Get a US, UK or Canadian phone number for SMS codes and calls in about a minute. Pay in naira by card, bank transfer or USSD.",
+    "Get a US or Canadian phone number for SMS codes and calls in about a minute. Pay in naira by card, bank transfer or USSD.",
 };
 
 export const viewport: Viewport = { themeColor: "#ffffff" };

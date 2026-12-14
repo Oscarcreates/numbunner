@@ -3,6 +3,7 @@ import { ButtonLink, CountryFlag, Icon, ui } from "@/components/ui";
 import { NumberPreview } from "@/components/NumberPreview";
 import { getMonthlyCountries, cheapestOtpKobo } from "@/lib/catalog-data";
 import { formatNaira } from "@/lib/money";
+import { countryListPhrase } from "@/lib/catalog";
 import s from "./landing.module.css";
 
 export default async function Landing() {
@@ -18,7 +19,7 @@ export default async function Landing() {
             Get a foreign phone number in <span className="highlight">under a minute</span>
           </h1>
           <p className="t-body-l c-secondary">
-            Numbers from the US, UK, Canada and {total > 3 ? `${total - 3} other` : "other"} countries, for SMS codes and calls. You pay in naira and
+            Numbers from {countryListPhrase(countries.map((c) => c.country))}, for SMS codes and calls. You pay in naira and
             can cancel at any time.
           </p>
           <form action="/buy" method="get" className={s.searchPanel} role="search">

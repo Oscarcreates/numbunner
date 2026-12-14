@@ -13,7 +13,7 @@ import { refundSale } from "@/lib/sales";
 import { syncTextVerified } from "@/lib/textverified-sync";
 import { textverifiedPrice, textverifiedServices, type TextVerifiedService } from "@/lib/providers/textverified";
 import { MissingEnvError } from "@/lib/env";
-import { COUNTRIES } from "@/lib/catalog";
+import { COUNTRIES, NO_MONTHLY_SMS } from "@/lib/catalog";
 
 // ───────────── Helpers ─────────────
 
@@ -233,6 +233,7 @@ export async function addPlanAction(form: FormData) {
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) finish(form, { err: parsed.error.issues[0]?.message ?? "Check the new plan." });
   const p = parsed.data!;
+  if (NO_MONTHLY_SMS[p.country]) finish(form, { err: NO_MONTHLY_SMS[p.country] });
   const { error } = await admin().from("monthly_plans").insert({
     country: p.country,
     country_name: p.country_name || COUNTRIES[p.country] || p.country,

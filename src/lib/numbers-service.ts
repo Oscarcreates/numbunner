@@ -1,4 +1,5 @@
 import "server-only";
+import { NO_MONTHLY_SMS } from "@/lib/catalog";
 import { admin } from "@/lib/supabase/admin";
 import { walletApply, InsufficientFundsError, getBalance } from "@/lib/wallet";
 import { getSettings, monthlyTotal } from "@/lib/settings";
@@ -29,6 +30,7 @@ export async function planPrice(country: string, plan: "sms" | "sms_calls") {
 }
 
 export async function quoteNumber(p: Pick<NumberPurchase, "country" | "plan" | "months">) {
+  if (NO_MONTHLY_SMS[p.country]) return null; // can’t receive SMS: never sold
   const plan = await planPrice(p.country, p.plan);
   if (!plan) return null;
   return { plan, ...monthlyTotal(plan.price_kobo, p.months, await getSettings()) };

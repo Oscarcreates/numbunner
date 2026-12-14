@@ -31,6 +31,26 @@ export const COUNTRIES: Record<string, string> = {
   NG: "Nigeria",
 };
 
+/**
+ * Countries where Telnyx monthly numbers can’t receive SMS, so we don’t sell them.
+ * Quick OTP (5sim) still works there: it uses different numbers.
+ */
+export const NO_MONTHLY_SMS: Record<string, string> = {
+  GB: "UK monthly numbers can’t receive SMS, so they can’t be sold.",
+  DE: "German monthly numbers can’t receive SMS, so they can’t be sold.",
+};
+
+const SHORT_NAMES: Record<string, string> = { US: "the US", GB: "the UK", NL: "the Netherlands" };
+
+/** “the US, Canada and 3 other countries”, from the countries actually on sale. */
+export function countryListPhrase(isos: string[], named = 3) {
+  const names = isos.slice(0, named).map((c) => SHORT_NAMES[c] ?? countryName(c));
+  const rest = isos.length - names.length;
+  if (rest > 0) return `${names.join(", ")} and ${rest} other ${rest === 1 ? "country" : "countries"}`;
+  if (names.length < 2) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 export function countryName(iso: string) {
   return COUNTRIES[iso] ?? iso;
 }

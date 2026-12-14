@@ -370,7 +370,7 @@ async function Content() {
             <input type="hidden" name="back" value={BACK} />
             <div className={s.formGrid}>
               <Field id="nl-country" name="country" label="Country code" placeholder="e.g. GB" hint="Two letters" maxLength={2} required />
-              <Field id="nl-name" name="country_name" label="Country name" placeholder="e.g. United Kingdom" hint="Optional for common countries" />
+              <Field id="nl-name" name="country_name" label="Country name" placeholder="e.g. Canada" hint="Optional for common countries" />
               <div className="stack-2">
                 <label htmlFor="nl-plan" className="t-small t-semibold">Plan</label>
                 <select id="nl-plan" name="plan" className={s.inputWide} defaultValue="sms">

@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import type { MonthlyPlan, PriceRow } from "@/lib/types";
+import { NO_MONTHLY_SMS } from "@/lib/catalog";
 import type { Database } from "@/lib/supabase/db";
 
 /** Anonymous client for the public catalogue: no cookies, so results can be cached. */
@@ -22,6 +23,7 @@ export async function getMonthlyCountries(): Promise<CountryRow[]> {
   if (error) return [];
   const byCountry = new Map<string, CountryRow>();
   for (const p of (data ?? []) as MonthlyPlan[]) {
+    if (NO_MONTHLY_SMS[p.country]) continue;
     const row = byCountry.get(p.country) ?? { country: p.country, name: p.country_name, stock: 0, sms: null, smsCalls: null, sort: p.sort };
     row.stock = Math.max(row.stock, p.stock);
     if (p.plan === "sms") row.sms = p.price_kobo;
