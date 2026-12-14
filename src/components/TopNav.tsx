@@ -99,6 +99,23 @@ export function AppNav({ user }: { user: ReactNode }) {
   );
 }
 
+/** Admin top bar: logo, a way back to the customer app, and sign out. No customer links. */
+export function AdminTopNav() {
+  return (
+    <Shell
+      home="/admin"
+      actions={
+        <>
+          <Link href="/dashboard" className={`${styles.navPlain} ${styles.hideSmall}`}>
+            Back to the app
+          </Link>
+          <SignOutButton />
+        </>
+      }
+    />
+  );
+}
+
 /** Plain POST form: works before JavaScript loads, and can't be triggered by a link prefetch. */
 export function SignOutButton({ className = "" }: { className?: string }) {
   return (
