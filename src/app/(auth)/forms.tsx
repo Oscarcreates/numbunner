@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Button, Checkbox, Field, Notice, SubmitButton } from "@/components/ui";
+import { Checkbox, Field, Notice, SubmitButton } from "@/components/ui";
 import {
   signIn,
   signUp,
@@ -11,7 +11,6 @@ import {
   verifyEmailCode,
   sendPasswordReset,
   updatePassword,
-  signInWithGoogle,
   type AuthState,
 } from "@/app/auth/actions";
 import s from "./auth.module.css";
@@ -33,16 +32,6 @@ function useParams(): Params {
   return { next: params.get("next") ?? "", linkError: params.get("error") };
 }
 
-function GoogleButton({ next }: { next: string }) {
-  return (
-    <form action={signInWithGoogle}>
-      <input type="hidden" name="next" value={next} />
-      <Button type="submit" variant="secondary" full>
-        Continue with Google
-      </Button>
-    </form>
-  );
-}
 
 /** Reads ?next and ?error on the client. Render `SignInFormShell` as its Suspense fallback so the server HTML already has the form. */
 export function SignInForm() {
@@ -60,11 +49,9 @@ function SignInFormView({ next, linkError }: Params) {
       <Heading title="Sign in to Numbunner" lead="Read your codes, renew your numbers and top up your wallet." />
       {linkError ? (
         <Notice tone="danger">
-          {linkError === "google" ? "Google sign-in didn’t finish. Try again, or use your email." : "That link has expired or was already used. Sign in below."}
+          That link has expired or was already used. Sign in below.
         </Notice>
       ) : null}
-      <GoogleButton next={next} />
-      <p className={s.divider}>or with your email</p>
       <form action={action} className={s.form} noValidate>
         <input type="hidden" name="next" value={next} />
         {state.error ? <Notice tone="danger">{state.error}</Notice> : null}
@@ -136,8 +123,6 @@ function SignUpFormView({ next }: Params) {
   return (
     <div className={s.form}>
       <Heading title="Create your Numbunner account" lead="It takes a minute. You can buy your first number straight after." />
-      <GoogleButton next={next} />
-      <p className={s.divider}>or with your email</p>
       <form action={action} className={s.form} noValidate>
         {state.error ? <Notice tone="danger">{state.error}</Notice> : null}
         <Field id="full_name" name="full_name" label="Full name" autoComplete="name" defaultValue={state.fields?.full_name} error={fe.full_name} required />
