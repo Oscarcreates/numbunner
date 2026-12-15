@@ -14,6 +14,7 @@ import { syncTextVerified } from "@/lib/textverified-sync";
 import { syncFiveSim } from "@/lib/catalogue-sync";
 import { textverifiedPrice, textverifiedServices, type TextVerifiedService } from "@/lib/providers/textverified";
 import { MissingEnvError } from "@/lib/env";
+import { emailForUser, emails } from "@/lib/email";
 import { NO_MONTHLY_SMS, countryName } from "@/lib/catalog";
 
 // ───────────── Helpers ─────────────
@@ -340,4 +341,48 @@ export async function setAdminAction(form: FormData) {
   else await db.from("admins").delete().eq("user_id", userId);
   await audit(me.id, make ? "grant-admin" : "revoke-admin", { userId });
   finish(form, { msg: make ? "They’re now an admin." : "Admin access removed." });
+}
+
+// ───────────── Referral payouts ─────────────
+
+/** You've sent the money from your bank: record it. Only an open request can be marked. */
+export async function markPayoutPaidAction(form: FormData) {
+  const me = await requireAdmin();
+  const parsed = z
+    .object({ id: z.uuid(), bank_reference: z.string().trim().max(80).optional() })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) finish(form, { err: "Check the payout." });
+  const p = parsed.data!;
+  const { data, error } = await admin()
+    .from("payouts")
+    .update({ status: "paid", bank_reference: p.bank_reference || null, decided_at: new Date().toISOString(), decided_by: me.id })
+    .eq("id", p.id)
+    .eq("status", "requested")
+    .select("user_id, amount_kobo")
+    .maybeSingle();
+  if (error || !data) finish(form, { err: "That withdrawal isn’t waiting any more. Reload the page." });
+  await audit(me.id, "payout-paid", { id: p.id, bank_reference: p.bank_reference ?? null });
+  const to = await emailForUser(data!.user_id as string);
+  if (to) await emails.payoutPaid(to, Number(data!.amount_kobo));
+  finish(form, { msg: "Marked as paid. We’ve emailed them." });
+}
+
+/** Turn a request down. The amount goes back to their balance, and they see your reason. */
+export async function rejectPayoutAction(form: FormData) {
+  const me = await requireAdmin();
+  const parsed = z
+    .object({ id: z.uuid(), note: z.string().trim().min(3, "Say why, so they can fix it.").max(200) })
+    .safeParse(Object.fromEntries(form));
+  if (!parsed.success) finish(form, { err: parsed.error.issues[0]?.message ?? "Check the reason." });
+  const p = parsed.data!;
+  const { data, error } = await admin()
+    .from("payouts")
+    .update({ status: "rejected", admin_note: p.note, decided_at: new Date().toISOString(), decided_by: me.id })
+    .eq("id", p.id)
+    .eq("status", "requested")
+    .select("id")
+    .maybeSingle();
+  if (error || !data) finish(form, { err: "That withdrawal isn’t waiting any more. Reload the page." });
+  await audit(me.id, "payout-rejected", p);
+  finish(form, { msg: "Withdrawal turned down. The amount is back in their balance." });
 }

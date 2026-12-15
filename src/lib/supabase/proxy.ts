@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-const APP_PREFIXES = ["/dashboard", "/numbers", "/quick-otp", "/buy", "/wallet", "/settings", "/admin", "/pay"];
+const APP_PREFIXES = ["/dashboard", "/numbers", "/quick-otp", "/buy", "/wallet", "/settings", "/admin", "/pay", "/referrals"];
 
 /** Refreshes the Supabase session cookie and does an optimistic redirect for signed-out users. */
 export async function updateSession(request: NextRequest) {

@@ -1,4 +1,5 @@
 import "server-only";
+import { awardReferral } from "@/lib/referrals";
 import { NO_MONTHLY_SMS } from "@/lib/catalog";
 import { admin } from "@/lib/supabase/admin";
 import { walletApply, InsufficientFundsError, getBalance } from "@/lib/wallet";
@@ -102,6 +103,8 @@ export async function buyNumber(userId: string, p: NumberPurchase, reference: st
     revenueKobo: quote.total,
     costKobo: monthCost === null ? null : monthCost * p.months,
   });
+  // A referred user's first monthly number earns their referrer a reward (once per person).
+  await awardReferral(userId, `number:${reference}`);
   return { ok: true as const, numberId: row.id as string, totalKobo: quote.total };
 }
 

@@ -74,6 +74,18 @@ export const emails = {
   codeCopy: (to: string, phone: string, body: string) =>
     send(to, `New SMS on ${formatPhone(phone)}`, layout("New message", [body.replace(/</g, "&lt;")])),
 
+  referralEarned: (to: string, amountKobo: number) =>
+    send(to, `You earned ${formatNaira(amountKobo)}: a friend you referred bought a number`, layout(`You earned ${formatNaira(amountKobo)}`, [
+      `Someone who signed up with your referral link just bought their first number, so we’ve added ${formatNaira(amountKobo)} to your referral earnings.`,
+      "You can withdraw your earnings to your bank account from the referrals page.",
+    ], { label: "See your referrals", href: url("/referrals") })),
+
+  payoutPaid: (to: string, amountKobo: number) =>
+    send(to, `We’ve sent you ${formatNaira(amountKobo)}`, layout("Your referral earnings are on the way", [
+      `We’ve sent ${formatNaira(amountKobo)} to your bank account. Bank transfers usually arrive within a few minutes.`,
+      "Thanks for telling people about Numbunner.",
+    ], { label: "See your referrals", href: url("/referrals") })),
+
   adminAlert: (subject: string, lines: string[]) => {
     const to = env().ADMIN_ALERT_EMAIL;
     return to ? send(to, `[Numbunner admin] ${subject}`, layout(subject, lines)) : Promise.resolve();

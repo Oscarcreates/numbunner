@@ -1,4 +1,5 @@
 import "server-only";
+import { reverseReferral } from "@/lib/referrals";
 import { admin } from "@/lib/supabase/admin";
 
 export type SaleKind = "otp" | "number" | "renewal" | "call";
@@ -43,8 +44,9 @@ export async function recordSale(sale: {
   }
 }
 
-/** Take a refunded sale out of revenue and profit. */
+/** Take a refunded sale out of revenue and profit, and take back any referral reward it earned. */
 export async function refundSale(reference: string) {
+  await reverseReferral(reference);
   try {
     await admin().from("sales").update({ refunded_at: new Date().toISOString() }).eq("reference", reference).is("refunded_at", null);
   } catch (e) {

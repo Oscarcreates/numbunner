@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { admin } from "@/lib/supabase/admin";
 import { allow } from "@/lib/ratelimit";
 import { emails } from "@/lib/email";
+import { REF_CODE, REF_COOKIE } from "@/lib/referrals";
 import { PIXEL_COOKIE } from "@/lib/meta-pixel";
 
 export type AuthState = {
@@ -99,12 +100,17 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
   const { data: taken } = await admin().from("profiles").select("id").eq("phone", parsed.data.phone).maybeSingle();
   if (taken) return { fields, fieldErrors: { phone: "This number is already on an account. Sign in instead." } };
 
+  // Referral link remembered by /r/<code>. The database ignores unknown codes.
+  const jar = await cookies();
+  const rawRef = jar.get(REF_COOKIE)?.value ?? "";
+  const ref = REF_CODE.test(rawRef) ? rawRef : null;
+
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
-      data: { full_name: parsed.data.full_name, phone: parsed.data.phone },
+      data: { full_name: parsed.data.full_name, phone: parsed.data.phone, ...(ref ? { ref } : {}) },
       emailRedirectTo: `${appUrl()}/auth/confirm?next=/dashboard`,
     },
   });
@@ -113,6 +119,7 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
     if (error.code === "weak_password") return { fields, fieldErrors: { password: "Choose a stronger password." } };
     return { fields, error: "We couldn’t create your account. Please try again." };
   }
+  if (ref) jar.delete(REF_COOKIE);
   await emails.welcome(parsed.data.email, parsed.data.full_name.split(" ")[0]);
   // Tell the browser to send Meta's CompleteRegistration event on the next page it shows.
   (await cookies()).set(PIXEL_COOKIE, `signup_${data.user?.id ?? crypto.randomUUID()}`, { path: "/", maxAge: 600, sameSite: "lax", httpOnly: false });

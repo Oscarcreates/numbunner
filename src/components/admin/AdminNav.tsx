@@ -11,6 +11,7 @@ export const ADMIN_SECTIONS = [
   { href: "/admin/orders", label: "Quick OTP" },
   { href: "/admin/payments", label: "Top-ups" },
   { href: "/admin/pricing", label: "Pricing and profit" },
+  { href: "/admin/referrals", label: "Referrals" },
   { href: "/admin/system", label: "System" },
 ];
 

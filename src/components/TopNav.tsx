@@ -17,6 +17,7 @@ export const APP_LINKS: NavItem[] = [
   { href: "/quick-otp", label: "Quick OTP" },
   { href: "/buy", label: "Buy a number" },
   { href: "/wallet", label: "Wallet" },
+  { href: "/referrals", label: "Refer and earn" },
 ];
 
 function Shell({ links, actions, home = "/", signOut = false }: { links?: NavItem[]; actions: ReactNode; home?: string; signOut?: boolean }) {

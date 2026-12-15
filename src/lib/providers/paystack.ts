@@ -9,7 +9,7 @@ const P = "paystack";
 
 type Envelope<T> = { status: boolean; message: string; data: T };
 
-async function ps<T>(action: string, path: string, init: RequestInit & { ref?: string } = {}) {
+async function ps<T>(action: string, path: string, init: RequestInit & { ref?: string; quiet?: boolean } = {}) {
   const { data } = await call<Envelope<T>>(P, action, `${BASE}${path}`, {
     ...init,
     headers: { Authorization: `Bearer ${env().PAYSTACK_SECRET_KEY}`, "Content-Type": "application/json" },
@@ -94,4 +94,31 @@ export function paystackFeeKobo(amountKobo: number, channel: "local" | "dedicate
   if (channel === "dedicated") return Math.min(Math.ceil(amountKobo / 100), 30000);
   const flat = amountKobo < 250000 ? 0 : 10000;
   return Math.min(Math.ceil((amountKobo * 15) / 1000) + flat, 200000);
+}
+
+// ───────────── Banks (referral payouts) ─────────────
+// From Paystack's OpenAPI spec (PaystackOSS/openapi): GET /bank and GET /bank/resolve.
+
+export type PaystackBank = { name: string; code: string; active: boolean; supports_transfer: boolean; type: string; is_deleted: boolean | null };
+
+/** Nigerian banks and fintechs that can receive transfers (NUBAN accounts). */
+export async function listBanks() {
+  const banks = await ps<PaystackBank[]>("list-banks", "/bank?country=nigeria&currency=NGN&perPage=1000", { quiet: true });
+  return banks
+    .filter((b) => b.active && !b.is_deleted && b.supports_transfer && b.type === "nuban")
+    .map((b) => ({ name: b.name, code: b.code }))
+    // A few codes appear twice under different names; keep one so the code identifies the bank.
+    .filter((b, i, all) => all.findIndex((x) => x.code === b.code) === i)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The account holder's name for a 10-digit account number, or null when Paystack can't find it. */
+export async function resolveAccount(accountNumber: string, bankCode: string) {
+  try {
+    const q = new URLSearchParams({ account_number: accountNumber, bank_code: bankCode });
+    const d = await ps<{ account_number: string; account_name: string }>("resolve-account", `/bank/resolve?${q}`);
+    return d.account_name?.trim() || null;
+  } catch {
+    return null;
+  }
 }
