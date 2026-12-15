@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
+import { flushPixelCookie } from "@/lib/meta-pixel";
 import { useSearchParams } from "next/navigation";
 import { Checkbox, Field, Notice, SubmitButton } from "@/components/ui";
 import {
@@ -108,6 +109,9 @@ export function SignUpFormShell() {
 
 function SignUpFormView({ next }: Params) {
   const [state, action, pending] = useActionState<AuthState, FormData>(signUp, {});
+  useEffect(() => {
+    if (state.sent) flushPixelCookie();
+  }, [state.sent]);
   if (state.sent) {
     return (
       <div className={s.form}>

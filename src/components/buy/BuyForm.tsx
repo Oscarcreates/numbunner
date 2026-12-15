@@ -5,6 +5,7 @@ import { useActionState, useEffect, useState } from "react";
 import { buyNumberAction, type ActionState } from "@/app/(app)/actions";
 import { Button, CountryFlag, Icon, Notice, OptionCard, SearchBox, SubmitButton, ui } from "@/components/ui";
 import { formatNaira } from "@/lib/money";
+import { nairaValue, trackPixel } from "@/lib/meta-pixel";
 import { formatPhone } from "@/lib/format";
 import type { CountryRow } from "@/lib/catalog-data";
 import s from "./buy.module.css";
@@ -81,7 +82,13 @@ export function BuyForm({
   };
 
   return (
-    <form action={action} className="split">
+    <form
+      action={action}
+      className="split"
+      onSubmit={() =>
+        trackPixel("InitiateCheckout", { value: nairaValue(t.total), currency: "NGN", content_name: `${country} number, ${months} month${months > 1 ? "s" : ""}`, content_category: "number_rental", num_items: 1 })
+      }
+    >
       <input type="hidden" name="country" value={country} />
       <input type="hidden" name="plan" value={effectivePlan} />
       <input type="hidden" name="phone" value={phone} />

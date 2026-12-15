@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible_Next, Martian_Mono } from "next/font/google";
+import { Suspense } from "react";
+import { MetaPixelBase, MetaPixelEvents } from "@/components/analytics/MetaPixel";
 import "./globals.css";
 
 const atkinson = Atkinson_Hyperlegible_Next({
@@ -28,7 +30,13 @@ export const viewport: Viewport = { themeColor: "#ffffff" };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en-NG" className={`${atkinson.variable} ${martian.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <MetaPixelBase />
+        <Suspense fallback={null}>
+          <MetaPixelEvents />
+        </Suspense>
+      </body>
     </html>
   );
 }

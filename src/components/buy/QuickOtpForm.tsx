@@ -6,6 +6,7 @@ import { buyOtpAction, type ActionState } from "@/app/(app)/actions";
 import { AppLogo, CountryFlag, Icon, Notice, OptionCard, SearchBox, SubmitButton } from "@/components/ui";
 import { SERVICES, countryName, serviceName } from "@/lib/catalog";
 import { formatNaira } from "@/lib/money";
+import { nairaValue, trackPixel } from "@/lib/meta-pixel";
 import type { PriceRow } from "@/lib/types";
 import s from "./buy.module.css";
 
@@ -52,7 +53,13 @@ export function QuickOtpForm({
   }
 
   return (
-    <form action={action} className="split">
+    <form
+      action={action}
+      className="split"
+      onSubmit={() =>
+        trackPixel("InitiateCheckout", { value: selected ? nairaValue(selected.price_kobo) : 0, currency: "NGN", content_name: "Quick OTP", content_category: "quick_otp", num_items: 1 })
+      }
+    >
       <input type="hidden" name="service" value={service} />
       <input type="hidden" name="country" value={selected?.country ?? ""} />
       <div className="stack-5">

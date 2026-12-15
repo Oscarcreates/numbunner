@@ -57,7 +57,7 @@ async function Content({ searchParams }: Pick<PageProps<"/pay/return">, "searchP
   }
 
   const result = (payment.payload as { result?: { ok: boolean; numberId?: string; orderId?: string; error?: string } }).result;
-  if (payment.purpose === "number" && result?.ok && result.numberId) redirect(`/numbers/${result.numberId}?new=1`);
+  if (payment.purpose === "number" && result?.ok && result.numberId) redirect(`/numbers/${result.numberId}?new=1&paid=${payment.amount_kobo}`);
   if (payment.purpose === "otp" && result?.ok && result.orderId) redirect(`/quick-otp/${result.orderId}`);
 
   if (payment.purpose !== "topup" && result && !result.ok) {

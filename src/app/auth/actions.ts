@@ -1,12 +1,13 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { admin } from "@/lib/supabase/admin";
 import { allow } from "@/lib/ratelimit";
 import { emails } from "@/lib/email";
+import { PIXEL_COOKIE } from "@/lib/meta-pixel";
 
 export type AuthState = {
   error?: string;
@@ -113,6 +114,8 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
     return { fields, error: "We couldn’t create your account. Please try again." };
   }
   await emails.welcome(parsed.data.email, parsed.data.full_name.split(" ")[0]);
+  // Tell the browser to send Meta's CompleteRegistration event on the next page it shows.
+  (await cookies()).set(PIXEL_COOKIE, `signup_${data.user?.id ?? crypto.randomUUID()}`, { path: "/", maxAge: 600, sameSite: "lax", httpOnly: false });
   if (data.session) redirect("/dashboard");
   return { sent: true, email: parsed.data.email };
 }

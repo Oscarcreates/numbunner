@@ -133,7 +133,7 @@ export async function buyNumberAction(_: ActionState, form: FormData): Promise<A
 
   const r = await buyNumber(user.id, purchase, crypto.randomUUID());
   if (!r.ok) return { error: r.error };
-  redirect(`/numbers/${r.numberId}?new=1`);
+  redirect(`/numbers/${r.numberId}?new=1&paid=${r.totalKobo}`);
 }
 
 export async function renewNumberAction(_: ActionState, form: FormData): Promise<ActionState> {

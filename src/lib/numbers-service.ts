@@ -65,7 +65,7 @@ export async function buyNumber(userId: string, p: NumberPurchase, reference: st
     );
     if (!charged.applied) {
       const { data: done } = await db.from("numbers").select("id").eq("phone_e164", p.phone).eq("user_id", userId).maybeSingle();
-      if (done) return { ok: true as const, numberId: done.id as string };
+      if (done) return { ok: true as const, numberId: done.id as string, totalKobo: quote.total };
     }
   } catch (e) {
     if (e instanceof InsufficientFundsError) return { ok: false as const, error: "Your wallet balance is too low. Top up or pay by card." };
@@ -102,7 +102,7 @@ export async function buyNumber(userId: string, p: NumberPurchase, reference: st
     revenueKobo: quote.total,
     costKobo: monthCost === null ? null : monthCost * p.months,
   });
-  return { ok: true as const, numberId: row.id as string };
+  return { ok: true as const, numberId: row.id as string, totalKobo: quote.total };
 }
 
 /** Manual "Renew for 1 month" from the dashboard. */

@@ -5,6 +5,7 @@ import { MessageList } from "@/components/numbers/MessageList";
 import { HeadSkeleton, PageSkeleton } from "@/components/PageSkeleton";
 import { messagesFor } from "@/lib/queries";
 import { formatPhone } from "@/lib/format";
+import { TrackOnce } from "@/components/analytics/TrackOnce";
 import { loadNumber, Crumbs } from "./shared";
 import s from "@/components/numbers/numbers.module.css";
 
@@ -29,6 +30,13 @@ async function Content({ params, searchParams }: Pick<PageProps<"/numbers/[id]">
         <p className="c-secondary">Every SMS sent to {formatPhone(number.phone_e164)}. New ones appear here by themselves.</p>
       </div>
       {sp.new ? <Notice tone="success">Your number is live. Use it to sign up for an app and the code will show up here.</Notice> : null}
+      {sp.new && typeof sp.paid === "string" && /^\d+$/.test(sp.paid) ? (
+        <TrackOnce
+          event="Purchase"
+          dedupeKey={`number_${number.id}`}
+          params={{ value: Number(sp.paid) / 100, currency: "NGN", content_name: `${number.country} number`, content_category: "number_rental", content_type: "product", content_ids: [`number_${number.country}_${number.plan}`] }}
+        />
+      ) : null}
       <section className="card card--flush">
         <NumberHeader number={number} tab="messages" counts={counts} />
         <div className={s.panelBody}>

@@ -10,6 +10,7 @@ import { getSettings } from "@/lib/settings";
 import { planPrice } from "@/lib/numbers-service";
 import { syncOtp } from "@/lib/otp-service";
 import { countryName, serviceName } from "@/lib/catalog";
+import { TrackOnce } from "@/components/analytics/TrackOnce";
 
 export const metadata: Metadata = { title: "Quick OTP" };
 
@@ -54,6 +55,12 @@ async function Content({ params }: Pick<PageProps<"/quick-otp/[orderId]">, "para
           <p className="c-secondary">{lead}</p>
         </div>
       </div>
+      <TrackOnce
+        event="Purchase"
+        dedupeKey={`otp_${order.id}`}
+        freshUntil={new Date(new Date(order.created_at).getTime() + 15 * 60_000).toISOString()}
+        params={{ value: order.price_kobo / 100, currency: "NGN", content_name: "Quick OTP", content_category: "quick_otp", content_type: "product", content_ids: [`otp_${order.service}_${order.country}`] }}
+      />
       <OtpOrderView key={`${order.status}-${order.swaps}-${order.phone_e164}`} initial={order} app={app} country={country} windowMinutes={settings.otp_window_minutes} monthlyFromKobo={plan?.price_kobo ?? null} />
     </>
   );
