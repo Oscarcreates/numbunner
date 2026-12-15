@@ -17,9 +17,9 @@ export async function call<T>(
   provider: string,
   action: string,
   url: string,
-  init: RequestInit & { ref?: string; timeoutMs?: number; raw?: boolean } = {},
+  init: RequestInit & { ref?: string; timeoutMs?: number; raw?: boolean; /** log failures only (routine price/stock checks) */ quiet?: boolean } = {},
 ): Promise<{ status: number; data: T; headers: Headers }> {
-  const { ref = null, timeoutMs = 15000, raw, ...rest } = init;
+  const { ref = null, timeoutMs = 15000, raw, quiet, ...rest } = init;
   const res = await fetch(url, { ...rest, signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
   const text = await res.text();
   let data: unknown = text;
@@ -30,7 +30,7 @@ export async function call<T>(
       data = text;
     }
   }
-  await logProvider(provider, action, ref, res.status, typeof data === "string" ? { text: data.slice(0, 2000) } : data);
+  if (!quiet || !res.ok) await logProvider(provider, action, ref, res.status, typeof data === "string" ? { text: data.slice(0, 2000) } : data);
   if (!res.ok) {
     throw new ProviderError(provider, res.status, `${provider} ${action} failed with ${res.status}`, data);
   }

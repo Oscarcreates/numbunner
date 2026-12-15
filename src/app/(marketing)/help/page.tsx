@@ -38,7 +38,7 @@ export default function Help() {
           </p>
           <ul className="stack-3" role="list">
               <li className="stack-1"><code className="t-mono">GET /api/v1/balance</code><span className="c-secondary">Your wallet balance.</span></li>
-              <li className="stack-1"><code className="t-mono">GET /api/v1/prices</code><span className="c-secondary">Quick OTP apps, countries and prices.</span></li>
+              <li className="stack-1"><code className="t-mono">GET /api/v1/prices</code><span className="c-secondary">Every Quick OTP app with its lowest price. Add <code className="t-mono">?service=telegram</code> for one app’s price in each country, or <code className="t-mono">?country=GB</code> for every app in one country.</span></li>
               <li className="stack-1"><code className="t-mono">POST /api/v1/otp</code><span className="c-secondary">Buy a number. Body: {"{"}&quot;service&quot;: &quot;whatsapp&quot;, &quot;country&quot;: &quot;GB&quot;{"}"}.</span></li>
               <li className="stack-1"><code className="t-mono">GET /api/v1/otp/:id</code><span className="c-secondary">Check an order. Poll every 5 seconds until status is received or refunded.</span></li>
               <li className="stack-1"><code className="t-mono">POST /api/v1/otp/:id/cancel</code><span className="c-secondary">Cancel a waiting order and get your money back.</span></li>

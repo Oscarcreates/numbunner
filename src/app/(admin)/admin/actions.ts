@@ -11,9 +11,10 @@ import { logProvider } from "@/lib/log";
 import { repriceAll } from "@/lib/pricing";
 import { refundSale } from "@/lib/sales";
 import { syncTextVerified } from "@/lib/textverified-sync";
+import { syncFiveSim } from "@/lib/catalogue-sync";
 import { textverifiedPrice, textverifiedServices, type TextVerifiedService } from "@/lib/providers/textverified";
 import { MissingEnvError } from "@/lib/env";
-import { COUNTRIES, NO_MONTHLY_SMS } from "@/lib/catalog";
+import { NO_MONTHLY_SMS, countryName } from "@/lib/catalog";
 
 // ───────────── Helpers ─────────────
 
@@ -189,11 +190,33 @@ export async function syncTextVerifiedAction(form: FormData) {
   const r = result!;
   const repriced = await repriceAll();
   await audit(me.id, "textverified-sync", { ...r, repriced });
-  const parts = [`Updated ${r.updated} US price${r.updated === 1 ? "" : "s"} from TextVerified.`];
+  const parts = [`Updated ${r.updated} US price${r.updated === 1 ? "" : "s"} from TextVerified${r.inserted ? ` and added ${r.inserted} new app${r.inserted === 1 ? "" : "s"}` : ""}.`];
+  if (r.pending) parts.push(`${r.pending} more new app${r.pending === 1 ? " is" : "s are"} priced in the next runs.`);
   if (r.unknown.length) parts.push(`Taken off sale because TextVerified doesn’t list them: ${r.unknown.join(", ")}.`);
-  if (r.failed.length) parts.push(`Couldn’t get a price for: ${r.failed.join(", ")}.`);
+  if (r.failed.length) parts.push(`Couldn’t get a price for: ${r.failed.slice(0, 20).join(", ")}${r.failed.length > 20 ? ` and ${r.failed.length - 20} more` : ""}.`);
   if (r.noRefund.length) parts.push(`Never refunded by TextVerified: ${r.noRefund.join(", ")}.`);
   finish(form, r.unknown.length || r.failed.length ? { err: parts.join(" ") } : { msg: parts.join(" ") });
+}
+
+/** Every 5sim app and country in stock, straight away instead of waiting for the next 10-minute sync. */
+export async function syncFiveSimAction(form: FormData) {
+  const me = await requireAdmin();
+  let result: Awaited<ReturnType<typeof syncFiveSim>> | null = null;
+  let err = "";
+  try {
+    result = await syncFiveSim();
+  } catch (e) {
+    err = e instanceof Error && /catalogue_|function/.test(e.message)
+      ? "Run supabase/migrations/20261217000000_catalogue.sql in the Supabase SQL Editor first."
+      : "5sim didn’t answer. Try again in a minute.";
+  }
+  if (!result) finish(form, { err });
+  const r = result!;
+  const repriced = await repriceAll();
+  await audit(me.id, "5sim-sync", { ...r, repriced });
+  finish(form, {
+    msg: `5sim synced: ${r.updated.toLocaleString("en-NG")} prices updated, ${r.inserted.toLocaleString("en-NG")} new app and country pairs added, ${r.outOfStock.toLocaleString("en-NG")} marked out of stock.`,
+  });
 }
 
 /** One monthly plan: cost, price (or follow the margin), stock, on sale. */
@@ -229,6 +252,7 @@ export async function addPlanAction(form: FormData) {
       plan: z.enum(["sms", "sms_calls"]),
       cost: usd,
       stock: z.coerce.number().int().min(0).max(100000),
+      active: z.enum(["0", "1"]).default("1"),
     })
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) finish(form, { err: parsed.error.issues[0]?.message ?? "Check the new plan." });
@@ -236,18 +260,22 @@ export async function addPlanAction(form: FormData) {
   if (NO_MONTHLY_SMS[p.country]) finish(form, { err: NO_MONTHLY_SMS[p.country] });
   const { error } = await admin().from("monthly_plans").insert({
     country: p.country,
-    country_name: p.country_name || COUNTRIES[p.country] || p.country,
+    country_name: p.country_name || countryName(p.country),
     plan: p.plan,
     cost_usd: p.cost,
     price_kobo: 100, // replaced straight away by the margin
     auto_price: true,
     stock: p.stock,
-    active: true,
+    active: p.active === "1",
   });
   if (error) finish(form, { err: error.code === "23505" ? "That country already has this plan. Edit it in the table." : `Couldn’t add it: ${error.message}` });
   await repriceAll();
   await audit(me.id, "add-plan", p);
-  finish(form, { msg: "Plan added. Its price follows your monthly number margin." });
+  finish(form, {
+    msg: p.active === "1"
+      ? "Plan added. Its price follows your monthly number margin."
+      : "Plan added but not on sale. Check its price in the table, then tick On sale and save.",
+  });
 }
 
 // ───────────── Quick OTP reports ─────────────

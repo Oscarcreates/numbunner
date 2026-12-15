@@ -1,4 +1,5 @@
 /** Display data for apps and countries. Prices and stock come from the database. */
+import { LOGO_FILES } from "@/lib/logo-files";
 
 export const SERVICES: Record<string, { name: string; initial: string }> = {
   whatsapp: { name: "WhatsApp", initial: "W" },
@@ -13,11 +14,29 @@ export const SERVICES: Record<string, { name: string; initial: string }> = {
   other: { name: "Any other app", initial: "+" },
 };
 
+/** Proper names for popular apps that have no logo file (the logo list carries the rest). */
+const APP_NAMES: Record<string, string> = {
+  yahoo: "Yahoo", openai: "OpenAI (ChatGPT)", linkedin: "LinkedIn", microsoft: "Microsoft", grabtaxi: "Grab",
+  bigolive: "Bigo Live", magicpin: "magicpin", glowroad: "GlowRoad", craigslist: "Craigslist", redbook: "Xiaohongshu (RED)",
+  jiomart: "JioMart", poshmark: "Poshmark", aol: "AOL", careem: "Careem", weibo: "Weibo", rummycircle: "RummyCircle",
+  iqos: "IQOS", alibaba: "Alibaba", kwai: "Kwai", hily: "Hily", getir: "Getir", michat: "MiChat", grindr: "Grindr",
+  bolt: "Bolt", noon: "noon", wolt: "Wolt", happn: "happn", didi: "DiDi", tango: "Tango", douyu: "Douyu",
+  blizzard: "Blizzard (Battle.net)", olx: "OLX", lazada: "Lazada", yemeksepeti: "Yemeksepeti", trip: "Trip.com",
+  huya: "Huya", tantan: "Tantan", olacabs: "Ola", meesho: "Meesho", gett: "Gett", trendyol: "Trendyol", imo: "imo",
+  dominospizza: "Domino’s", hepsiburadacom: "Hepsiburada", tencentqq: "QQ", dream11: "Dream11", likee: "Likee",
+  iqiyi: "iQIYI", bet365: "bet365", talabat: "talabat", foodora: "foodora", blablacar: "BlaBlaCar", zepto: "Zepto",
+  jd: "JD.com", vkontakte: "VK", mailru: "Mail.ru", yandex: "Yandex", ok: "OK.ru", skout: "Skout", bumble: "Bumble",
+  yalla: "Yalla", nttgame: "NTT Game", mocospace: "MocoSpace", "888casino": "888 Casino", "99acres": "99acres",
+  my11circle: "My11Circle", winzo: "WinZO", zupee: "Zupee", signal: "Signal", gmail: "Gmail", hinge: "Hinge",
+  coinbase: "Coinbase", binance: "Binance", bybit: "Bybit", kucoin: "KuCoin", claude: "Claude", anthropic: "Anthropic",
+};
+
+/** An app’s display name: our own list, then the logo list, then the code tidied up. */
 export function serviceName(slug: string) {
-  return SERVICES[slug]?.name ?? slug.charAt(0).toUpperCase() + slug.slice(1);
+  return SERVICES[slug]?.name ?? APP_NAMES[slug] ?? LOGO_FILES[slug] ?? slug.charAt(0).toUpperCase() + slug.slice(1);
 }
 export function serviceInitial(slug: string) {
-  return SERVICES[slug]?.initial ?? slug.charAt(0).toUpperCase();
+  return SERVICES[slug]?.initial ?? serviceName(slug).replace(/[^A-Za-z0-9]/g, "").charAt(0).toUpperCase();
 }
 
 export const COUNTRIES: Record<string, string> = {
@@ -51,8 +70,22 @@ export function countryListPhrase(isos: string[], named = 3) {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
+let displayNames: Intl.DisplayNames | null | undefined;
+
 export function countryName(iso: string) {
-  return COUNTRIES[iso] ?? iso;
+  if (COUNTRIES[iso]) return COUNTRIES[iso];
+  if (displayNames === undefined) {
+    try {
+      displayNames = new Intl.DisplayNames(["en"], { type: "region" });
+    } catch {
+      displayNames = null;
+    }
+  }
+  try {
+    return displayNames?.of(iso) ?? iso;
+  } catch {
+    return iso;
+  }
 }
 
 /** Guess the app a message came from, for the inbox tile ("W", "G", …). */

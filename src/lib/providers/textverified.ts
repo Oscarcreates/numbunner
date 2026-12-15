@@ -24,7 +24,7 @@ async function bearer() {
   return token.value;
 }
 
-async function tv<T>(action: string, path: string, init: RequestInit & { ref?: string } = {}) {
+async function tv<T>(action: string, path: string, init: RequestInit & { ref?: string; quiet?: boolean } = {}) {
   const t = await bearer();
   return call<T>(P, action, path.startsWith("http") ? path : path.startsWith("/api/") ? `${ORIGIN}${path}` : `${BASE}${path}`, {
     ...init,
@@ -135,7 +135,7 @@ export type TextVerifiedService = { serviceName: string; description: string | n
 
 /** Apps TextVerified sells one-time US mobile (non-VoIP) verifications for. */
 export async function textverifiedServices() {
-  const { data } = await tv<TextVerifiedService[]>("services", "/services?numberType=mobile&reservationType=verification");
+  const { data } = await tv<TextVerifiedService[]>("services", "/services?numberType=mobile&reservationType=verification", { quiet: true });
   return data ?? [];
 }
 
@@ -144,6 +144,7 @@ export async function textverifiedPrice(serviceName: string) {
   const { data } = await tv<{ price: number }>("price", "/pricing/verifications", {
     method: "POST",
     ref: serviceName,
+    quiet: true,
     body: JSON.stringify({ serviceName, areaCode: false, carrier: false, numberType: "mobile", capability: "sms" }),
   });
   return data.price;
@@ -154,6 +155,7 @@ export async function textverifiedStock(serviceName: string) {
   const { data } = await tv<{ availableQuantity: number }>("inventory", "/inventory/verifications", {
     method: "POST",
     ref: serviceName,
+    quiet: true,
     body: JSON.stringify({ serviceName, numberType: "mobile", capability: "sms" }),
   });
   return data.availableQuantity;

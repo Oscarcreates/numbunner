@@ -6,7 +6,7 @@ import { buyOtp } from "@/lib/otp-service";
 import { admin } from "@/lib/supabase/admin";
 import type { OtpOrder } from "@/lib/types";
 
-const Body = z.object({ service: z.string().regex(/^[a-z0-9_-]{1,32}$/), country: z.string().regex(/^[A-Z]{2}$/) });
+const Body = z.object({ service: z.string().regex(/^[a-z0-9_-]{1,40}$/), country: z.string().regex(/^[A-Z]{2}$/) });
 
 /** Buy a Quick OTP number, paid from the wallet. */
 export async function POST(req: Request) {

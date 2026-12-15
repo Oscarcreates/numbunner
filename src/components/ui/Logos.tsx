@@ -1,4 +1,5 @@
 import { APP_LOGOS } from "@/lib/app-logos";
+import { LOGO_FILES } from "@/lib/logo-files";
 import { countryName, serviceInitial, serviceName } from "@/lib/catalog";
 
 /**
@@ -9,6 +10,15 @@ export function AppLogo({ slug, fallback, white, label }: { slug: string; fallba
   const logo = APP_LOGOS[slug];
   const cls = `tile${white ? " tile--white" : ""}`;
   const a11y = label ? { role: "img", "aria-label": serviceName(slug) } : { "aria-hidden": true as const };
+  if (!logo && LOGO_FILES[slug]) {
+    return (
+      <span className={cls} {...a11y}>
+        {/* A small static SVG from /public/logos; fixed size, so no layout shift. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/logos/${slug}.svg`} alt="" width={22} height={22} loading="lazy" decoding="async" />
+      </span>
+    );
+  }
   if (!logo) {
     return (
       <span className={cls} {...a11y}>

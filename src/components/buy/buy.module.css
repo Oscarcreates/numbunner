@@ -146,3 +146,35 @@
   align-items: center;
   gap: var(--s-3);
 }
+.clip {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.countryTools {
+  display: grid;
+  gap: var(--s-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.segmented2 {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: var(--s-1);
+  padding: var(--s-1);
+  border-radius: var(--r-control);
+  background: var(--subtle);
+}
+.segmented2 .segment {
+  padding: 0 var(--s-3);
+  min-height: 2.75rem;
+}
+.segment:has(input:focus-visible) {
+  outline: 3px solid var(--brand-strong);
+  outline-offset: 3px;
+}
+@media (max-width: 36rem) {
+  .countryTools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

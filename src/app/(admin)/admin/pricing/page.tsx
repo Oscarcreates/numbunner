@@ -6,22 +6,24 @@ import { getSettings, type Settings } from "@/lib/settings";
 import { formatNaira } from "@/lib/money";
 import { costKoboFromUsd, marginOfPrice, priceWithMarkup } from "@/lib/pricing";
 import { serviceName, countryName, SERVICES, COUNTRIES } from "@/lib/catalog";
+import { PER_PAGE, pageParam, qs, str } from "@/lib/admin-data";
 import type { MonthlyPlan, PriceRow } from "@/lib/types";
-import { PageHead, adminStyles as s } from "@/components/admin/bits";
-import { Badge, Empty, Field, Notice, SubmitButton, ui } from "@/components/ui";
+import { PageHead, Pager, adminStyles as s } from "@/components/admin/bits";
+import { MonthlyCandidates } from "@/components/admin/MonthlyCandidates";
+import { Badge, Empty, Field, Notice, SearchBox, SubmitButton, ui } from "@/components/ui";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { textverifiedServices } from "@/lib/providers/textverified";
-import { addPlanAction, addPriceAction, repriceNowAction, saveMarginsAction, savePlanAction, savePriceAction, syncTextVerifiedAction } from "../actions";
+import { addPlanAction, addPriceAction, repriceNowAction, saveMarginsAction, savePlanAction, savePriceAction, syncFiveSimAction, syncTextVerifiedAction } from "../actions";
 
 export const metadata: Metadata = { title: "Pricing and profit" };
 
 const BACK = "/admin/pricing";
 const naira = (kobo: number) => (kobo / 100).toFixed(kobo % 100 ? 2 : 0);
 
-export default function PricingPage() {
+export default function PricingPage(props: PageProps<"/admin/pricing">) {
   return (
     <Suspense fallback={<PageSkeleton side={false} />}>
-      <Content />
+      <Content searchParams={props.searchParams} />
     </Suspense>
   );
 }
@@ -62,15 +64,32 @@ function Example({ s: st, markup, label }: { s: Settings; markup: number; label:
   );
 }
 
-async function Content() {
+async function Content({ searchParams }: { searchParams: PageProps<"/admin/pricing">["searchParams"] }) {
   await requireAdmin();
+  const sp = await searchParams;
+  // Search by app code or name fragment, or a two-letter country code. Only safe characters reach the query.
+  const q = str(sp.q).trim().slice(0, 40);
+  const term = q.toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  const page = pageParam(sp.page);
   const db = admin();
-  const [settings, { data: priceData, error: priceErr }, { data: planData }] = await Promise.all([
+  let priceQuery = db.from("price_list").select("*", { count: "exact" });
+  if (term) {
+    priceQuery = /^[a-z]{2}$/.test(term) ? priceQuery.or(`country.eq.${term.toUpperCase()},service.ilike.%${term}%`) : priceQuery.ilike("service", `%${term}%`);
+  }
+  const [settings, { data: priceData, error: priceErr, count }, { data: planData }, { count: onSale }] = await Promise.all([
     getSettings(),
-    db.from("price_list").select("*").order("service").order("country"),
+    priceQuery
+      .order("stock", { ascending: false })
+      .order("service")
+      .order("country")
+      .range((page - 1) * PER_PAGE, page * PER_PAGE - 1),
     db.from("monthly_plans").select("*").order("sort").order("country").order("plan"),
+    db.from("price_list").select("id", { count: "exact", head: true }).eq("active", true).gt("stock", 0),
   ]);
   const prices = (priceData ?? []) as PriceRow[];
+  const total = count ?? prices.length;
+  const keep: Record<string, string> = q ? { q } : {};
+  const back = `${BACK}${qs({ q, page: page > 1 ? page : undefined })}`;
   const plans = (planData ?? []) as MonthlyPlan[];
   const needsMigration = Boolean(priceErr) || (prices[0] && prices[0].auto_price === undefined);
   const st = settings;
@@ -184,11 +203,18 @@ async function Content() {
         <div className={s.head}>
           <div className="stack-1">
             <h2 id="otp-prices" className="t-h2">Quick OTP prices</h2>
-            <p className="c-secondary t-small">5sim costs refresh every 5 minutes. US (TextVerified) costs and stock refresh every hour.</p>
+            <p className="c-secondary t-small">
+              {(onSale ?? 0).toLocaleString("en-NG")} app and country pairs on sale with stock. New apps and countries from 5sim are added
+              every 10 minutes; US apps from TextVerified are priced a batch at a time every 5 minutes. Prices follow your Quick OTP margin.
+            </p>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--s-3)" }}>
+          <form action={syncFiveSimAction}>
+            <input type="hidden" name="back" value={back} />
+            <SubmitButton variant="secondary">Sync 5sim now</SubmitButton>
+          </form>
           <form action={syncTextVerifiedAction}>
-            <input type="hidden" name="back" value={BACK} />
+            <input type="hidden" name="back" value={back} />
             <SubmitButton variant="secondary">Refresh US costs</SubmitButton>
           </form>
           <form action={repriceNowAction}>
@@ -197,6 +223,12 @@ async function Content() {
           </form>
           </div>
         </div>
+        <form method="get" action={BACK} role="search" className={s.inline} style={{ maxWidth: "32rem" }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <SearchBox label="Search Quick OTP prices" name="q" defaultValue={q} placeholder="App or country code, e.g. telegram or GB" />
+          </div>
+          <SubmitButton variant="secondary">Search</SubmitButton>
+        </form>
         {prices.length ? (
           <div className={`card card--flush ${ui.tableWrap}`}>
             <table className={ui.table}>
@@ -239,7 +271,7 @@ async function Content() {
                       <td className={s.num}>{p.stock.toLocaleString("en-NG")}</td>
                       <td>
                         <form id={f} action={savePriceAction} className={s.inline}>
-                          <input type="hidden" name="back" value={BACK} />
+                          <input type="hidden" name="back" value={back} />
                           <input type="hidden" name="id" value={p.id} />
                           <label className={s.check}><input type="checkbox" name="auto" defaultChecked={p.auto_price} /> Follow margin</label>
                           <label className={s.check}><input type="checkbox" name="active" defaultChecked={p.active} /> On sale</label>
@@ -252,9 +284,12 @@ async function Content() {
               </tbody>
             </table>
           </div>
+        ) : q ? (
+          <Empty title={`Nothing matches “${q}”`}>Try an app code such as whatsapp, or a two-letter country code.</Empty>
         ) : (
-          <Empty title="No Quick OTP prices yet">Add one below.</Empty>
+          <Empty title="No Quick OTP prices yet">Press Sync 5sim now, or add one below.</Empty>
         )}
+        <Pager path={BACK} page={page} total={total} perPage={PER_PAGE} keep={keep} />
 
         <details className="card stack-4">
           <summary className="t-semibold" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Add a Quick OTP app or country</summary>
@@ -365,7 +400,7 @@ async function Content() {
         )}
 
         <details className="card stack-4">
-          <summary className="t-semibold" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Add a country for monthly numbers</summary>
+          <summary className="t-semibold" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>Add a country for monthly numbers by hand</summary>
           <form action={addPlanAction} className="stack-4" style={{ marginTop: "var(--s-4)" }}>
             <input type="hidden" name="back" value={BACK} />
             <div className={s.formGrid}>
@@ -384,6 +419,21 @@ async function Content() {
             <div><SubmitButton variant="secondary">Add plan</SubmitButton></div>
           </form>
         </details>
+      </section>
+
+      {/* ───────────── Monthly candidates ───────────── */}
+      <section aria-labelledby="candidates" className={`stack-4 ${s.section}`}>
+        <div className="stack-1">
+          <h2 id="candidates" className="t-h2">More countries for monthly numbers</h2>
+          <p className="c-secondary t-small">
+            Countries where Telnyx sells numbers that can receive SMS, with what Telnyx charges you a month today. Adding one puts it in
+            your plans but not on sale, so you can check it first. Many countries ask for ID documents or an address at Telnyx before a
+            number can be bought; sort that out in Telnyx before you put a country on sale.
+          </p>
+        </div>
+        <Suspense fallback={<p className="c-secondary">Asking Telnyx which countries it covers…</p>}>
+          <MonthlyCandidates plans={plans} fx={st.fx_ngn_per_usd} markup={st.monthly_markup_percent} back={back} />
+        </Suspense>
       </section>
     </>
   );

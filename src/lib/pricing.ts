@@ -47,14 +47,22 @@ export async function repriceAll() {
   const s = await getSettings();
   const out = { otp: 0, plans: 0, calls: 0 };
 
-  const { data: rows } = await db.from("price_list").select("*").eq("auto_price", true);
-  for (const r of (rows ?? []) as PriceRow[]) {
-    const cost = otpCostKobo(r, s);
-    if (!cost) continue;
-    const price = priceWithMarkup(cost, s.markup_percent);
-    if (price !== Number(r.price_kobo)) {
-      await db.from("price_list").update({ price_kobo: price, updated_at: new Date().toISOString() }).eq("id", r.id);
-      out.otp++;
+  // Quick OTP: tens of thousands of rows, so re-priced in one SQL statement (same maths as above).
+  const { data: otpChanged, error: otpErr } = await db.rpc("reprice_otp", { p_fx: s.fx_ngn_per_usd, p_markup: s.markup_percent });
+  if (!otpErr) {
+    out.otp = (otpChanged as number) ?? 0;
+  } else {
+    // Before the catalogue migration has run: the old row-by-row way (the catalogue is still small then).
+    console.warn(`reprice_otp unavailable (${otpErr.message}); run supabase/migrations/20261217000000_catalogue.sql`);
+    const { data: rows } = await db.from("price_list").select("*").eq("auto_price", true).range(0, 999);
+    for (const r of (rows ?? []) as PriceRow[]) {
+      const cost = otpCostKobo(r, s);
+      if (!cost) continue;
+      const price = priceWithMarkup(cost, s.markup_percent);
+      if (price !== Number(r.price_kobo)) {
+        await db.from("price_list").update({ price_kobo: price, updated_at: new Date().toISOString() }).eq("id", r.id);
+        out.otp++;
+      }
     }
   }
 
