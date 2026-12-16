@@ -15,3 +15,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## UI design rules
+
+All UI work, web and the mobile app in `mobile/`, follows [UNVIBE.md](UNVIBE.md): build with its 11 house rules and run its audit checklist before calling a screen done. The brief overrides it only where the brief says so.

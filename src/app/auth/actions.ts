@@ -4,11 +4,11 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { admin } from "@/lib/supabase/admin";
 import { allow } from "@/lib/ratelimit";
 import { emails } from "@/lib/email";
 import { REF_CODE, REF_COOKIE } from "@/lib/referrals";
 import { PIXEL_COOKIE } from "@/lib/meta-pixel";
+import { checkSignUp, signInEmail, signUpError, signUpFieldErrors, signUpSchema } from "@/lib/auth-core";
 
 export type AuthState = {
   error?: string;
@@ -32,33 +32,13 @@ function safeNext(next: FormDataEntryValue | null) {
   return n.startsWith("/") && !n.startsWith("//") ? n : "/dashboard";
 }
 
-const NG_PHONE = /^0[789][01]\d{8}$/;
-const normalisePhone = (p: string) => p.replace(/[\s-]/g, "").replace(/^\+234/, "0");
-
 export async function signIn(_: AuthState, form: FormData): Promise<AuthState> {
   const identifier = String(form.get("identifier") ?? "").trim();
   const password = String(form.get("password") ?? "");
   const fields = { identifier };
-
-  if (!identifier) return { fields, fieldErrors: { identifier: "Enter your email or phone number." } };
-  if (!password) return { fields, fieldErrors: { password: "Enter your password." } };
-
-  const ip = await clientIp();
-  if (!(await allow(`signin:ip:${ip}`, 20, 600)) || !(await allow(`signin:id:${identifier.toLowerCase()}`, 8, 600))) {
-    return { fields, error: "Too many attempts. Wait 10 minutes, or reset your password." };
-  }
-
-  let email = identifier;
-  if (!identifier.includes("@")) {
-    const phone = normalisePhone(identifier);
-    if (!NG_PHONE.test(phone)) {
-      return { fields, fieldErrors: { identifier: "Enter an email, or an 11-digit phone number like 0803 555 0192." } };
-    }
-    const { data: p } = await admin().from("profiles").select("id").eq("phone", phone).maybeSingle();
-    const found = p ? (await admin().auth.admin.getUserById(p.id)).data.user?.email : null;
-    if (!found) return { fields, error: "That email or password isn’t right. Check them and try again." };
-    email = found;
-  }
+  const checked = await signInEmail(identifier, password, await clientIp());
+  if (!checked.ok) return { fields, error: checked.error, fieldErrors: checked.fieldErrors };
+  const email = checked.email;
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -71,34 +51,13 @@ export async function signIn(_: AuthState, form: FormData): Promise<AuthState> {
   redirect(safeNext(form.get("next")));
 }
 
-const signUpSchema = z.object({
-  full_name: z.string().trim().min(2, "Enter your full name."),
-  email: z.email("Enter an email address like name@example.com."),
-  phone: z
-    .string()
-    .transform(normalisePhone)
-    .refine((v) => NG_PHONE.test(v), "Enter all 11 digits, e.g. 0803 555 0192"),
-  password: z
-    .string()
-    .min(8, "Use at least 8 characters.")
-    .refine((v) => /\d/.test(v), "Add at least one number."),
-  terms: z.literal("on", { error: "Tick the box to agree to the Terms of use and Privacy policy." }),
-});
-
 export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
   const raw = Object.fromEntries(["full_name", "email", "phone", "password", "terms"].map((k) => [k, String(form.get(k) ?? "")]));
   const fields = { full_name: raw.full_name, email: raw.email, phone: raw.phone };
   const parsed = signUpSchema.safeParse(raw);
-  if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) fieldErrors[String(issue.path[0])] ??= issue.message;
-    return { fields, fieldErrors };
-  }
-  if (!(await allow(`signup:ip:${await clientIp()}`, 5, 3600))) {
-    return { fields, error: "Too many new accounts from this connection. Try again in an hour." };
-  }
-  const { data: taken } = await admin().from("profiles").select("id").eq("phone", parsed.data.phone).maybeSingle();
-  if (taken) return { fields, fieldErrors: { phone: "This number is already on an account. Sign in instead." } };
+  if (!parsed.success) return { fields, fieldErrors: signUpFieldErrors(parsed.error.issues) };
+  const allowed = await checkSignUp(parsed.data, await clientIp());
+  if (!allowed.ok) return { fields, error: allowed.error, fieldErrors: allowed.fieldErrors };
 
   // Referral link remembered by /r/<code>. The database ignores unknown codes.
   const jar = await cookies();
@@ -115,9 +74,8 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
     },
   });
   if (error) {
-    if (error.code === "user_already_exists") return { fields, fieldErrors: { email: "There’s already an account with this email. Sign in instead." } };
-    if (error.code === "weak_password") return { fields, fieldErrors: { password: "Choose a stronger password." } };
-    return { fields, error: "We couldn’t create your account. Please try again." };
+    const e = signUpError(error.code);
+    return { fields, error: e.ok ? undefined : e.error, fieldErrors: e.ok ? undefined : e.fieldErrors };
   }
   if (ref) jar.delete(REF_COOKIE);
   await emails.welcome(parsed.data.email, parsed.data.full_name.split(" ")[0]);
