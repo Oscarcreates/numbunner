@@ -55,3 +55,31 @@ export const sessionOut = (s: { access_token: string; refresh_token: string; exp
   refresh_token: s.refresh_token,
   expires_at: s.expires_at ?? null,
 });
+
+/** A Quick OTP order as the app sees it: no provider ids or costs. */
+export function otpOut(
+  o: {
+    id: string; service: string; country: string; phone_e164: string | null; status: string; price_kobo: number;
+    code: string | null; full_message: string | null; expires_at: string; created_at: string;
+    received_at: string | null; reported_at: string | null; swaps: number;
+  },
+  names: { service: string; country: string },
+) {
+  return {
+    id: o.id,
+    service: o.service,
+    service_name: names.service,
+    country: o.country,
+    country_name: names.country,
+    phone: o.phone_e164,
+    status: o.status,
+    price_kobo: Number(o.price_kobo),
+    code: o.code,
+    message: o.full_message,
+    expires_at: o.expires_at,
+    created_at: o.created_at,
+    received_at: o.received_at,
+    reported_at: o.reported_at,
+    swaps: o.swaps,
+  };
+}

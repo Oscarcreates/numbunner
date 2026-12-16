@@ -9,7 +9,7 @@ import { useApi } from "@/lib/use-api";
 import { space, useTheme } from "@/theme";
 
 const STATUS: Record<string, { label: string; tone: "neutral" | "success" | "warning" | "danger" | "brand" }> = {
-  waiting: { label: "Waiting for code", tone: "brand" },
+  waiting: { label: "Waiting for code", tone: "neutral" },
   received: { label: "Code received", tone: "success" },
   cancelled: { label: "Cancelled, refunded", tone: "neutral" },
   expired: { label: "Expired, refunded", tone: "neutral" },
@@ -86,7 +86,7 @@ export default function Home() {
                     title={o.service_name}
                     detail={countryName(o.country)}
                     trailing={o.code ? <Text v="number" tone="success">{o.code}</Text> : <Badge tone={s.tone} label={s.label} />}
-                    onPress={() => router.navigate({ pathname: "/codes", params: { order: o.id } })}
+                    onPress={() => router.push(`/otp/order/${o.id}`)}
                   />
                 );
               })}

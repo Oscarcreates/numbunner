@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AppLogo, Badge, type Tone } from "@/components/ui";
-import { QuickOtpForm, type OtpAppOption } from "@/components/buy/QuickOtpForm";
+import { QuickOtpForm } from "@/components/buy/QuickOtpForm";
 import { PageSkeleton } from "@/components/PageSkeleton";
-import { getOtpApps, getOtpCountries, type OtpApp } from "@/lib/catalog-data";
+import { getOtpApps, getOtpCountries } from "@/lib/catalog-data";
+import { appOptions } from "@/lib/otp-apps";
 import { requireUser } from "@/lib/auth";
 import { myBalance, myOtpOrders } from "@/lib/queries";
 import { getSettings } from "@/lib/settings";
-import { SERVICES, countryName, serviceName } from "@/lib/catalog";
+import { countryName, serviceName } from "@/lib/catalog";
 import { relativeTime } from "@/lib/format";
 import type { OtpOrder } from "@/lib/types";
 import s from "@/components/buy/buy.module.css";
@@ -46,27 +47,6 @@ const STATUS: Record<OtpOrder["status"], { label: string; tone: Tone }> = {
   cancelled: { label: "Cancelled", tone: "neutral" },
   expired: { label: "Expired", tone: "neutral" },
 };
-
-// Shown first, in this order; the rest follow by how many numbers are in stock.
-const POPULAR = Object.keys(SERVICES).filter((k) => k !== "other");
-
-function appOptions(apps: OtpApp[]): OtpAppOption[] {
-  const rank = (slug: string) => {
-    if (slug === "other") return 1e9;
-    const i = POPULAR.indexOf(slug);
-    return i === -1 ? 1e6 : i;
-  };
-  return apps
-    .filter((a) => a.from_kobo > 0)
-    .map((a, i) => ({ a, i }))
-    .sort((x, y) => rank(x.a.slug) - rank(y.a.slug) || x.i - y.i)
-    .map(({ a }) => {
-      const name = serviceName(a.slug);
-      // A provider’s own label (“Google / Gmail / YouTube”) is used when we have no better name, and always for search.
-      const tidy = name === a.slug.charAt(0).toUpperCase() + a.slug.slice(1) && a.label ? a.label : name;
-      return { slug: a.slug, name: tidy, also: (a.label ?? "").toLowerCase(), from: a.from_kobo, countries: a.countries };
-    });
-}
 
 async function Content({ searchParams }: Pick<PageProps<"/quick-otp">, "searchParams">) {
   await requireUser("/quick-otp");
