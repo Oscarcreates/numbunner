@@ -426,9 +426,9 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/prici
         <div className="stack-1">
           <h2 id="candidates" className="t-h2">More countries for monthly numbers</h2>
           <p className="c-secondary t-small">
-            Countries where Telnyx sells numbers that can receive SMS, with what Telnyx charges you a month today. Adding one puts it in
-            your plans but not on sale, so you can check it first. Many countries ask for ID documents or an address at Telnyx before a
-            number can be bought; sort that out in Telnyx before you put a country on sale.
+            Every country where Telnyx sells numbers that can receive SMS, with what Telnyx charges you today. Adding one puts it in
+            your plans but not on sale, so you can check it first. Countries where Telnyx asks for ID or address documents for each
+            number can’t be added: their numbers wouldn’t work the moment a customer pays.
           </p>
         </div>
         <Suspense fallback={<p className="c-secondary">Asking Telnyx which countries it covers…</p>}>

@@ -1,5 +1,5 @@
 import { cacheLife } from "next/cache";
-import { monthlyCandidates, type MonthlyCandidate } from "@/lib/providers/telnyx";
+import { firstMonthUsd, monthlyCandidates, type MonthlyCandidate, type Offer } from "@/lib/providers/telnyx";
 import { costKoboFromUsd, priceWithMarkup } from "@/lib/pricing";
 import { formatNaira } from "@/lib/money";
 import { NO_MONTHLY_SMS } from "@/lib/catalog";
@@ -20,30 +20,41 @@ async function cachedCandidates(): Promise<MonthlyCandidate[] | null> {
   }
 }
 
-function Cost({ usd, fx, markup }: { usd: number | null | undefined; fx: number; markup: number }) {
-  if (usd === undefined) return <span className="c-muted">Couldn’t check. Reload later.</span>;
-  if (usd === null) return <span className="c-muted">None for sale now</span>;
-  const cost = costKoboFromUsd(usd, fx);
+function Cost({ offer, fx, markup }: { offer: Offer | null | undefined; fx: number; markup: number }) {
+  if (offer === undefined) return <span className="c-muted">Couldn’t check. Reload later.</span>;
+  if (offer === null) return <span className="c-muted">None for sale now</span>;
+  const cost = costKoboFromUsd(firstMonthUsd(offer), fx);
   return (
     <span className="stack-1">
-      <span>${usd.toFixed(2)} a month</span>
-      {cost !== null ? <span className="t-small c-muted">You’d charge {formatNaira(priceWithMarkup(cost, markup))}</span> : null}
+      <span>${offer.monthlyUsd.toFixed(2)} a month</span>
+      {offer.upfrontUsd > offer.monthlyUsd ? <span className="t-small c-muted">${offer.upfrontUsd.toFixed(2)} the first month</span> : null}
+      {cost !== null && !offer.docs.length ? <span className="t-small c-muted">You’d charge {formatNaira(priceWithMarkup(cost, markup))}</span> : null}
     </span>
   );
 }
 
-function AddButton({ c, plan, usd, back }: { c: MonthlyCandidate; plan: "sms" | "sms_calls"; usd: number; back: string }) {
+function AddButton({ c, plan, offer, back }: { c: MonthlyCandidate; plan: "sms" | "sms_calls"; offer: Offer; back: string }) {
   return (
     <form action={addPlanAction}>
       <input type="hidden" name="back" value={back} />
       <input type="hidden" name="country" value={c.country} />
       <input type="hidden" name="country_name" value={c.name} />
       <input type="hidden" name="plan" value={plan} />
-      <input type="hidden" name="cost" value={usd} />
+      <input type="hidden" name="cost" value={firstMonthUsd(offer)} />
       <input type="hidden" name="stock" value="10" />
       <input type="hidden" name="active" value="0" />
       <SubmitButton variant="ghost">{plan === "sms" ? "Add SMS only" : "Add SMS and calls"}</SubmitButton>
     </form>
+  );
+}
+
+/** Telnyx won’t switch these numbers on until the buyer’s ID or address papers are approved. */
+function Docs({ docs }: { docs: string[] }) {
+  return (
+    <span className="stack-1">
+      <span className="t-small">Telnyx needs documents for each number, so it can’t be sold instantly</span>
+      <span className="t-small c-muted">{docs.slice(0, 3).join("; ")}{docs.length > 3 ? `; and ${docs.length - 3} more` : ""}</span>
+    </span>
   );
 }
 
@@ -67,7 +78,9 @@ export async function MonthlyCandidates({ plans, fx, markup, back }: { plans: Mo
           {rows.map((c) => {
             const sms = has(c.country, "sms");
             const calls = has(c.country, "sms_calls");
-            const none = c.smsUsd === null && c.smsCallsUsd === null;
+            const none = c.sms === null && c.smsCalls === null;
+            const docs = [...new Set([...(c.sms?.docs ?? []), ...(c.smsCalls?.docs ?? [])])];
+            const ready = (o: Offer | null | undefined): o is Offer => !!o && !o.docs.length;
             return (
               <tr key={c.country}>
                 <td>
@@ -75,19 +88,21 @@ export async function MonthlyCandidates({ plans, fx, markup, back }: { plans: Mo
                     <CountryFlag code={c.country} />
                     <span className="stack-1">
                       <span>{c.name}</span>
-                      {sms || calls ? <Badge tone="neutral">Already in your plans</Badge> : null}
+                      {sms || calls ? <Badge tone={docs.length ? "warning" : "neutral"}>{docs.length ? "In your plans, but needs documents" : "Already in your plans"}</Badge> : null}
                     </span>
                   </span>
                 </td>
-                <td><Cost usd={c.smsUsd} fx={fx} markup={markup} /></td>
-                <td><Cost usd={c.smsCallsUsd} fx={fx} markup={markup} /></td>
+                <td><Cost offer={c.sms} fx={fx} markup={markup} /></td>
+                <td><Cost offer={c.smsCalls} fx={fx} markup={markup} /></td>
                 <td>
                   {none ? (
                     <span className="t-small c-muted">Telnyx may need ID documents first</span>
+                  ) : !ready(c.sms) && !ready(c.smsCalls) && docs.length ? (
+                    <Docs docs={docs} />
                   ) : (
                     <span className={s.inline}>
-                      {typeof c.smsUsd === "number" && !sms ? <AddButton c={c} plan="sms" usd={c.smsUsd} back={back} /> : null}
-                      {typeof c.smsCallsUsd === "number" && !calls ? <AddButton c={c} plan="sms_calls" usd={c.smsCallsUsd} back={back} /> : null}
+                      {ready(c.sms) && !sms ? <AddButton c={c} plan="sms" offer={c.sms} back={back} /> : null}
+                      {ready(c.smsCalls) && !calls ? <AddButton c={c} plan="sms_calls" offer={c.smsCalls} back={back} /> : null}
                     </span>
                   )}
                 </td>

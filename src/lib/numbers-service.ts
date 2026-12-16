@@ -1,4 +1,5 @@
 import "server-only";
+import { revalidateTag } from "next/cache";
 import { awardReferral } from "@/lib/referrals";
 import { NO_MONTHLY_SMS } from "@/lib/catalog";
 import { admin } from "@/lib/supabase/admin";
@@ -73,12 +74,33 @@ export async function buyNumber(userId: string, p: NumberPurchase, reference: st
     throw e;
   }
 
+  let order: Awaited<ReturnType<typeof orderNumber>>;
   try {
-    await orderNumber(p.phone, userId);
+    order = await orderNumber(p.phone, userId);
   } catch (e) {
     console.error("[numbers] order failed", e);
     await walletApply(userId, quote.total, "refund", `number-refund:${reference}`, `Refund: ${formatPhone(p.phone)} couldn’t be ordered`, "Wallet");
     return { ok: false as const, error: "That number is no longer available. We’ve refunded your wallet. Pick another one." };
+  }
+
+  // Telnyx accepts orders in countries that need ID or address papers, then never switches the
+  // number on. Refund, stop selling the country, and tell the admin.
+  if (order.phone_numbers?.some((n) => n.requirements_met === false)) {
+    console.error("[numbers] order needs documents", { country: p.country, order: order.id });
+    await walletApply(userId, quote.total, "refund", `number-refund:${reference}`, `Refund: ${formatPhone(p.phone)} couldn’t be activated`, "Wallet");
+    await db.from("monthly_plans").update({ active: false }).eq("country", p.country);
+    try {
+      revalidateTag("catalogue", "max");
+    } catch {
+      // outside a request (a script); the cache expires on its own
+    }
+    await emails
+      .adminAlert(`${countryName(p.country)} numbers taken off sale`, [
+        `Telnyx needs ID or address documents before it will switch on ${countryName(p.country)} numbers, so the order for ${formatPhone(p.phone)} was refunded.`,
+        `Every ${countryName(p.country)} plan is now off sale. Telnyx order: ${order.id}.`,
+      ])
+      .catch(() => {});
+    return { ok: false as const, error: `${countryName(p.country)} numbers can’t be switched on right now. We’ve refunded your wallet. Pick another country.` };
   }
 
   const { data: row, error } = await db

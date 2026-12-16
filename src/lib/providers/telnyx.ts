@@ -1,7 +1,7 @@
 import "server-only";
 import crypto from "node:crypto";
 import { env } from "@/lib/env";
-import { call } from "./http";
+import { call, ProviderError } from "./http";
 
 // https://developers.telnyx.com — API v2.
 const BASE = "https://api.telnyx.com/v2";
@@ -15,7 +15,12 @@ async function tx<T>(action: string, path: string, init: RequestInit & { ref?: s
   return call<T>(P, action, `${BASE}${path}`, { ...init, headers: { ...headers(), ...(init.headers ?? {}) } });
 }
 
-export type Available = { phone_number: string; best_effort: boolean; cost_information?: { monthly_cost: string } };
+export type Available = {
+  phone_number: string;
+  best_effort: boolean;
+  phone_number_type?: string;
+  cost_information?: { monthly_cost?: string; upfront_cost?: string };
+};
 
 export async function searchNumbers(country: string, plan: "sms" | "sms_calls", limit = 6) {
   const q = new URLSearchParams();
@@ -30,29 +35,20 @@ export async function searchNumbers(country: string, plan: "sms" | "sms_calls", 
 
 type Coverage = Record<string, { code: string; numbers: boolean; features: string[] }>;
 
-/** smsUsd/smsCallsUsd: lowest monthly cost; null when Telnyx offers none now; undefined when the check failed. */
-export type MonthlyCandidate = { country: string; name: string; smsUsd: number | null | undefined; smsCallsUsd: number | null | undefined };
+/** What Telnyx sells now for one plan: lowest monthly and one-off cost, and the paperwork it asks for. */
+export type Offer = { monthlyUsd: number; upfrontUsd: number; docs: string[] };
+
+/** offer null: Telnyx offers none now; undefined: the check failed. */
+export type MonthlyCandidate = { country: string; name: string; sms: Offer | null | undefined; smsCalls: Offer | null | undefined };
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Lowest monthly cost among a few numbers Telnyx would sell now, or null when none are offered. */
-async function cheapestMonthly(country: string, plan: "sms" | "sms_calls"): Promise<number | null | undefined> {
-  const q = new URLSearchParams();
-  q.set("filter[country_code]", country);
-  q.append("filter[features][]", "sms");
-  if (plan === "sms_calls") q.append("filter[features][]", "voice");
-  q.set("filter[limit]", "5");
-  q.set("filter[exclude_held_numbers]", "true");
-  // Telnyx rate-limits number searches; back off and try again rather than report “none”.
+/** Telnyx rate-limits searches; back off and try again rather than report “none”. */
+async function retry<T>(fn: () => Promise<T>): Promise<T | undefined> {
   for (const wait of [0, 1500, 4000]) {
     if (wait) await pause(wait);
     try {
-      const { data } = await tx<{ data: Available[] }>("search-numbers", `/available_phone_numbers?${q}`, { quiet: true });
-      const costs = data.data
-        .filter((n) => !n.best_effort)
-        .map((n) => Number(n.cost_information?.monthly_cost))
-        .filter((n) => Number.isFinite(n) && n > 0);
-      return costs.length ? Math.min(...costs) : null;
+      return await fn();
     } catch {
       // try again
     }
@@ -60,32 +56,86 @@ async function cheapestMonthly(country: string, plan: "sms" | "sms_calls"): Prom
   return undefined;
 }
 
+type Requirement = { phone_number_type: string; requirement_types?: { name: string }[] };
+
 /**
- * Countries where Telnyx sells numbers that can receive SMS, with today’s monthly cost.
+ * Documents Telnyx needs before it will activate a number, by number type (mobile, local…).
+ * GET /v2/requirements?filter[country_code]&filter[action]=ordering. Orders without them stay pending.
+ */
+export async function orderingRequirements(country: string): Promise<Record<string, string[]>> {
+  const q = new URLSearchParams({ "filter[country_code]": country, "filter[action]": "ordering", "page[size]": "50" });
+  const { data } = await tx<{ data: Requirement[] }>("requirements", `/requirements?${q}`, { quiet: true });
+  const out: Record<string, string[]> = {};
+  for (const r of data.data ?? []) {
+    const names = (r.requirement_types ?? []).map((t) => t.name).filter(Boolean);
+    if (names.length) out[r.phone_number_type] = [...new Set([...(out[r.phone_number_type] ?? []), ...names])];
+  }
+  return out;
+}
+
+async function offerFor(country: string, plan: "sms" | "sms_calls", reqs: Record<string, string[]>): Promise<Offer | null | undefined> {
+  const q = new URLSearchParams();
+  q.set("filter[country_code]", country);
+  q.append("filter[features][]", "sms");
+  if (plan === "sms_calls") q.append("filter[features][]", "voice");
+  q.set("filter[limit]", "5");
+  q.set("filter[exclude_held_numbers]", "true");
+  return retry(async () => {
+    let data: { data: Available[] };
+    try {
+      ({ data } = await tx<{ data: Available[] }>("search-numbers", `/available_phone_numbers?${q}`, { quiet: true }));
+    } catch (e) {
+      // 400 “No coverage found in the specified country…”: none for sale, not a failed check.
+      if (e instanceof ProviderError && e.status === 400) return null;
+      throw e;
+    }
+    const nums = data.data
+      .filter((n) => !n.best_effort)
+      .map((n) => ({ m: Number(n.cost_information?.monthly_cost), u: Number(n.cost_information?.upfront_cost ?? 0) || 0, type: n.phone_number_type ?? "" }))
+      .filter((n) => Number.isFinite(n.m) && n.m > 0)
+      .sort((a, b) => a.m + a.u - (b.m + b.u));
+    const best = nums[0];
+    if (!best) return null;
+    return { monthlyUsd: best.m, upfrontUsd: best.u, docs: reqs[best.type] ?? [] };
+  });
+}
+
+/**
+ * Countries where Telnyx sells numbers that can receive SMS, with today’s costs and paperwork.
  * For the admin to decide what to sell; nothing here goes on sale by itself.
  * One search at a time, so customers’ own number searches aren’t rate-limited because of it.
  */
 export async function monthlyCandidates(): Promise<MonthlyCandidate[]> {
   const { data } = await tx<{ data: Coverage }>("country-coverage", "/country_coverage", { quiet: true });
-  const sms = Object.entries(data.data ?? {})
+  const list = Object.entries(data.data ?? {})
     .filter(([, c]) => c.numbers && c.features.includes("sms") && /^[A-Z]{2}$/.test(c.code))
     .map(([name, c]) => ({ name, country: c.code }))
     .sort((x, y) => x.name.localeCompare(y.name));
   const out: MonthlyCandidate[] = [];
-  for (const c of sms) {
-    const smsUsd = await cheapestMonthly(c.country, "sms");
+  for (const c of list) {
+    const reqs = await retry(() => orderingRequirements(c.country));
+    if (!reqs) {
+      out.push({ ...c, sms: undefined, smsCalls: undefined });
+      continue;
+    }
+    const sms = await offerFor(c.country, "sms", reqs);
     await pause(300);
-    const smsCallsUsd = await cheapestMonthly(c.country, "sms_calls");
+    const smsCalls = await offerFor(c.country, "sms_calls", reqs);
     await pause(300);
-    out.push({ ...c, smsUsd, smsCallsUsd });
+    out.push({ ...c, sms, smsCalls });
   }
   return out;
+}
+
+/** What we pay Telnyx for the first month: the one-off charge can be higher than the monthly one. */
+export function firstMonthUsd(o: Offer) {
+  return Math.max(o.monthlyUsd, o.upfrontUsd);
 }
 
 /** Orders a number with the messaging profile and Call Control app attached. Ordering is async at Telnyx. */
 export async function orderNumber(phoneE164: string, customerReference: string) {
   const e = env();
-  const { data } = await tx<{ data: { id: string; status: string } }>("number-order", "/number_orders", {
+  const { data } = await tx<{ data: { id: string; status: string; phone_numbers?: { phone_number: string; requirements_met?: boolean }[] } }>("number-order", "/number_orders", {
     method: "POST",
     ref: customerReference,
     body: JSON.stringify({
