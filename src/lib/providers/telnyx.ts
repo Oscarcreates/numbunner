@@ -212,6 +212,31 @@ export async function dial(to: string, from: string, clientState: string) {
   return data.data;
 }
 
+// ——— Outbound SMS ———
+export type SentSms = {
+  id: string;
+  parts?: number;
+  to?: { phone_number: string; status: string }[];
+  cost?: { amount: string | number | null; currency: string } | null;
+  errors?: { code: string; title?: string; detail?: string }[];
+};
+
+/**
+ * POST /v2/messages. The number's messaging profile sends delivery updates (message.sent,
+ * message.finalized) to our messaging webhook. `quiet`: the response holds the customer's text,
+ * so only failures are logged here; the caller logs a summary without the text.
+ */
+export async function sendSms(from: string, to: string, text: string, idempotencyKey: string) {
+  const { data } = await tx<{ data: SentSms }>("sms-send", "/messages", {
+    method: "POST",
+    ref: idempotencyKey,
+    quiet: true,
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify({ from, to, text, type: "SMS", use_profile_webhooks: true }),
+  });
+  return data.data;
+}
+
 // ——— WebRTC ———
 export async function createTelephonyCredential(userId: string) {
   const id = env().TELNYX_CREDENTIAL_CONNECTION_ID;

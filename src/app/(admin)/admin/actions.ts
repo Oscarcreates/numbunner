@@ -74,8 +74,10 @@ export async function saveMarginsAction(form: FormData) {
     call_out_cost_kobo_per_min: naira("call_out_cost"),
     call_forward_kobo_per_min: naira("call_forward_price"),
     call_out_kobo_per_min: naira("call_out_price"),
+    sms_out_cost_kobo_per_part: naira("sms_out_cost"),
+    sms_out_kobo_per_part: naira("sms_out_price"),
   };
-  if (Object.values(callFields).some((v) => v === null)) finish(form, { err: "Enter call costs and prices in naira, e.g. 45 or 45.50." });
+  if (Object.values(callFields).some((v) => v === null)) finish(form, { err: "Enter call and text costs and prices in naira, e.g. 45 or 45.50." });
 
   const rows = Object.entries({ ...parsed.data!, ...callFields }).map(([key, value]) => ({ key, value: String(value) }));
   const { error } = await admin().from("settings").upsert(rows);

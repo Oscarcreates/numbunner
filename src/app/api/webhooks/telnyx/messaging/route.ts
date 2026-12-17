@@ -7,6 +7,7 @@ import { logProvider } from "@/lib/log";
 import { pushToUser } from "@/lib/push";
 import { guessSender } from "@/lib/catalog";
 import { formatPhone, spaceCode } from "@/lib/format";
+import { outboundStatus } from "@/lib/sms-service";
 
 type Inbound = {
   data: {
@@ -16,14 +17,20 @@ type Inbound = {
   };
 };
 
-/** Inbound SMS to a monthly number → messages row → Realtime pushes it to the user's inbox. */
+/** Inbound SMS to a monthly number → messages row → Realtime pushes it to the user's inbox. Also delivery updates for outbound texts. */
 export async function POST(req: Request) {
   const raw = await req.text();
   if (!verifyTelnyxSignature(raw, req.headers.get("telnyx-signature-ed25519"), req.headers.get("telnyx-timestamp"))) {
     return NextResponse.json({ error: "bad signature" }, { status: 401 });
   }
   const event = JSON.parse(raw) as Inbound;
-  if (event.data?.event_type !== "message.received") return NextResponse.json({ ok: true });
+  const type = event.data?.event_type;
+  if (type === "message.sent" || type === "message.finalized") {
+    // Delivery updates for texts our customers send (Telnyx calls the profile webhook for these).
+    await outboundStatus(event.data.payload as unknown as Parameters<typeof outboundStatus>[0]);
+    return NextResponse.json({ ok: true });
+  }
+  if (type !== "message.received") return NextResponse.json({ ok: true });
   const p = event.data.payload;
   await logProvider("telnyx", "sms-received", p.id, 200, { from: p.from?.phone_number, to: p.to?.[0]?.phone_number });
 

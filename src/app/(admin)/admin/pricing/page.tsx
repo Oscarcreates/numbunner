@@ -187,6 +187,26 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/prici
           </fieldset>
 
           <fieldset className="stack-4" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="t-h3" style={{ marginBottom: "var(--s-2)" }}>Texts from Canadian numbers, per text part</legend>
+            <p className="t-small c-secondary">
+              A text of up to 160 characters is one part (70 with emoji). Enter what Telnyx charges you a part, including carrier fees.
+              When a cost is set, the price is your cost plus the calls margin. Leave the cost empty to set the price yourself.
+            </p>
+            <div className={s.formGrid}>
+              <Field id="soc" name="sms_out_cost" label="Your cost (₦)" inputMode="decimal" defaultValue={st.sms_out_cost_kobo_per_part ? naira(st.sms_out_cost_kobo_per_part) : ""} placeholder="Not set" />
+              <Field
+                id="sop"
+                name="sms_out_price"
+                label="Price (₦)"
+                inputMode="decimal"
+                defaultValue={naira(st.sms_out_kobo_per_part)}
+                hint={st.sms_out_cost_kobo_per_part ? "Set by your margin" : undefined}
+                readOnly={st.sms_out_cost_kobo_per_part > 0}
+              />
+            </div>
+          </fieldset>
+
+          <fieldset className="stack-4" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="t-h3" style={{ marginBottom: "var(--s-2)" }}>Discounts and Quick OTP window</legend>
             <div className={s.formGrid}>
               <Field id="d3" name="discount_3m_percent" label="3-month discount (%)" inputMode="numeric" defaultValue={st.discount_3m_percent} required />

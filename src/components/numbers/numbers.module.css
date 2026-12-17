@@ -88,7 +88,40 @@
   .message {
     flex-wrap: wrap;
   }
+  .messageBody {
+    flex-basis: calc(100% - 2.5rem - var(--s-4));
+  }
   .message > :last-child {
     margin-left: calc(2.5rem + var(--s-4));
   }
+}
+
+/* Send a text (Canadian numbers) */
+.compose {
+  padding-bottom: var(--s-5);
+  margin-bottom: var(--s-5);
+}
+.textarea {
+  width: 100%;
+  min-height: 6rem;
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--control);
+  border-radius: var(--r-control);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  color: var(--text);
+  background: var(--surface);
+  resize: vertical;
+}
+.textarea:focus-visible {
+  outline: 3px solid var(--brand-strong);
+  outline-offset: 2px;
+  border-color: var(--text);
+}
+.textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+.reply {
+  flex-shrink: 0;
 }

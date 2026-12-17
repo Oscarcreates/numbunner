@@ -317,3 +317,16 @@ export async function deleteAccountAction(_: ActionState, form: FormData): Promi
   redirect("/?deleted=1");
 }
 
+
+/** Send a text from a Canadian monthly number. Charged per part from the wallet; refunded if it fails. */
+export async function sendTextAction(_prev: ActionState, form: FormData): Promise<ActionState & { balanceKobo?: number }> {
+  const user = await requireUser();
+  const parsed = z
+    .object({ number_id: uuid, to: z.string().max(200), text: z.string().max(1200) })
+    .safeParse({ number_id: form.get("number_id"), to: form.get("to") ?? "", text: form.get("text") ?? "" });
+  if (!parsed.success) return { error: "Check the number and message, then try again." };
+  const { sendText } = await import("@/lib/sms-service");
+  const r = await sendText(user.id, parsed.data.number_id, parsed.data.to, parsed.data.text);
+  if (!r.ok) return r.field ? { fieldErrors: { [r.field]: r.error } } : { error: r.error };
+  return { ok: true, message: "Sent.", balanceKobo: r.balanceKobo };
+}

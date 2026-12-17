@@ -86,6 +86,13 @@ export type MessageRow = {
   body: string;
   extracted_code: string | null;
   received_at: string;
+  /** Outbound texts (Canadian numbers). Missing on rows from before outbound texting. */
+  direction?: "inbound" | "outbound";
+  to?: string | null;
+  status?: "sending" | "sent" | "delivered" | "failed" | null;
+  parts?: number | null;
+  price_kobo?: number | null;
+  error?: string | null;
 };
 
 export type CallRow = {

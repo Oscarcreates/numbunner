@@ -84,6 +84,9 @@ export async function repriceAll() {
   if (s.call_out_cost_kobo_per_min > 0) {
     callUpdates.push({ key: "call_out_kobo_per_min", value: String(priceWithMarkup(s.call_out_cost_kobo_per_min, s.call_markup_percent)) });
   }
+  if (s.sms_out_cost_kobo_per_part > 0) {
+    callUpdates.push({ key: "sms_out_kobo_per_part", value: String(priceWithMarkup(s.sms_out_cost_kobo_per_part, s.call_markup_percent)) });
+  }
   if (callUpdates.length) {
     await db.from("settings").upsert(callUpdates);
     out.calls = callUpdates.length;
