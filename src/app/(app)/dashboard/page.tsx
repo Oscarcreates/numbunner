@@ -11,6 +11,8 @@ import { planPrice } from "@/lib/numbers-service";
 import { formatNaira } from "@/lib/money";
 import { firstName, formatDay, greeting, formatPhone, msUntil } from "@/lib/format";
 import { countryName } from "@/lib/catalog";
+import { getSettings } from "@/lib/settings";
+import { canSendFrom } from "@/lib/sms";
 import s from "@/components/numbers/numbers.module.css";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -77,11 +79,13 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
   const monthly = prices.reduce((sum, p) => sum + (p?.price_kobo ?? 0), 0);
   const renewalsCovered = monthly ? Math.floor(balance / Math.max(...prices.map((p) => p?.price_kobo ?? 0))) : 0;
 
-  const [messages, msgCount, callCount, codes] = await Promise.all([
+  const sendable = canSendFrom(selected.country) && selected.status === "active";
+  const [messages, msgCount, callCount, codes, settings] = await Promise.all([
     messagesFor(selected.id, 20),
     countFor("messages", selected.id),
     countFor("calls", selected.id),
     codesLast30Days(numbers.map((n) => n.id)),
+    sendable ? getSettings() : null,
   ]);
 
   return (
@@ -113,7 +117,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/da
         <section className="card card--flush" aria-label={`Messages for ${formatPhone(selected.phone_e164)}`}>
           <NumberHeader number={selected} tab="messages" counts={{ messages: msgCount, calls: callCount }} />
           <div className={s.panelBody}>
-            <MessageList key={selected.id} numberId={selected.id} initial={messages} />
+            <MessageList key={selected.id} numberId={selected.id} initial={messages} send={settings ? { priceKobo: settings.sms_out_kobo_per_part } : undefined} />
           </div>
         </section>
       </div>

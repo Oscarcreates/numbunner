@@ -2,6 +2,7 @@ import { Tabs, CopyText } from "@/components/ui";
 import { countryName } from "@/lib/catalog";
 import { formatLongDay, formatPhone } from "@/lib/format";
 import type { NumberRow } from "@/lib/types";
+import { canSendFrom } from "@/lib/sms";
 import { RenewButton } from "./RenewButton";
 import { planLabel } from "./NumberList";
 import s from "./numbers.module.css";
@@ -36,7 +37,7 @@ export function NumberHeader({
           label="Number sections"
           items={[
             ...(number.plan === "sms_calls" ? [{ href: `${base}/calls`, label: "Make call", current: tab === "calls" }] : []),
-            { href: base, label: `Messages (${counts.messages})`, current: tab === "messages" },
+            { href: base, label: canSendFrom(number.country) && number.status === "active" ? "Send SMS" : `Messages (${counts.messages})`, current: tab === "messages" },
             { href: `${base}/settings`, label: "Settings", current: tab === "settings" },
           ]}
         />

@@ -32,7 +32,7 @@ export function NumberList({ numbers, selectedId }: { numbers: NumberRow[]; sele
               <span className={s.itemBody}>
                 <span className="t-mono">{formatPhone(n.phone_e164)}</span>
                 <span className="t-small c-secondary">
-                  {countryName(n.country)}, {planLabel(n.plan).toLowerCase().replace(/^s/, "S")}
+                  {countryName(n.country)}, {planLabel(n.plan)}
                 </span>
                 {numberBadge(n)}
               </span>
