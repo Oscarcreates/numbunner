@@ -79,11 +79,12 @@ export async function saveMarginsAction(form: FormData) {
   };
   if (Object.values(callFields).some((v) => v === null)) finish(form, { err: "Enter call and text costs and prices in naira, e.g. 45 or 45.50." });
 
-  const rows = Object.entries({ ...parsed.data!, ...callFields }).map(([key, value]) => ({ key, value: String(value) }));
+  const usMode = z.enum(["0", "1", "2"]).catch("0").parse(String(form.get("sms_us_destinations") ?? "0"));
+  const rows = Object.entries({ ...parsed.data!, ...callFields, sms_us_destinations: Number(usMode) }).map(([key, value]) => ({ key, value: String(value) }));
   const { error } = await admin().from("settings").upsert(rows);
   if (error) finish(form, { err: `Couldn’t save: ${error.message}` });
   const repriced = await repriceAll();
-  await audit(me.id, "margins", { ...parsed.data, ...callFields, repriced });
+  await audit(me.id, "margins", { ...parsed.data, ...callFields, sms_us_destinations: Number(usMode), repriced });
   const changed = repriced.otp + repriced.plans + repriced.calls;
   finish(form, { msg: changed ? `Saved. ${changed} price${changed === 1 ? "" : "s"} updated to match your margins.` : "Saved. All prices already match your margins." });
 }

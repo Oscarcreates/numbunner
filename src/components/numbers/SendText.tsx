@@ -8,9 +8,11 @@ import { SMS_MAX_PARTS, smsParts } from "@/lib/sms";
 import s from "./numbers.module.css";
 
 /** Compose box for Canadian numbers. The sent text shows up in the list below through Realtime. */
-export function SendText({ numberId, priceKobo, to, onTo, textRef }: {
+export function SendText({ numberId, priceKobo, us, to, onTo, textRef }: {
   numberId: string;
   priceKobo: number;
+  /** Texts to US numbers allowed for this person (admins during the US delivery test). */
+  us?: boolean;
   to: string;
   onTo: (v: string) => void;
   textRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -49,7 +51,7 @@ export function SendText({ numberId, priceKobo, to, onTo, textRef }: {
         value={to}
         onChange={(e) => onTo(e.target.value)}
         error={state.fieldErrors?.to}
-        hint={state.fieldErrors?.to ? undefined : "Canadian numbers only for now."}
+        hint={state.fieldErrors?.to ? undefined : us ? "Canadian or US numbers. US texts are being tested, so check each one shows Delivered." : "Canadian numbers only for now."}
         required
       />
       <div className="stack-2">

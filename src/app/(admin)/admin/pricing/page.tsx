@@ -203,6 +203,17 @@ async function Content({ searchParams }: { searchParams: PageProps<"/admin/prici
                 hint={st.sms_out_cost_kobo_per_part ? "Set by your margin" : undefined}
                 readOnly={st.sms_out_cost_kobo_per_part > 0}
               />
+              <div className="stack-2">
+                <label htmlFor="sms-us" className="t-small t-semibold">Texts to US numbers</label>
+                <select id="sms-us" name="sms_us_destinations" className={s.inputWide} defaultValue={String(st.sms_us_destinations)} aria-describedby="sms-us-hint">
+                  <option value="0">Off: Canada only</option>
+                  <option value="1">Admins only (delivery test)</option>
+                  <option value="2">Everyone</option>
+                </select>
+                <p id="sms-us-hint" className="t-small c-secondary">
+                  US networks may filter texts from Canadian numbers. Test with admins first, and check each test text shows Delivered.
+                </p>
+              </div>
             </div>
           </fieldset>
 

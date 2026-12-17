@@ -15,6 +15,8 @@ export type Settings = {
   call_out_cost_kobo_per_min: number;
   sms_out_kobo_per_part: number;
   sms_out_cost_kobo_per_part: number;
+  /** Texts to US numbers: 0 off, 1 admins only (delivery test), 2 everyone. */
+  sms_us_destinations: number;
 };
 
 const DEFAULTS: Settings = {
@@ -31,6 +33,7 @@ const DEFAULTS: Settings = {
   call_out_cost_kobo_per_min: 0,
   sms_out_kobo_per_part: 4000,
   sms_out_cost_kobo_per_part: 0,
+  sms_us_destinations: 0,
 };
 
 export async function getSettings(): Promise<Settings> {

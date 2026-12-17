@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/browser";
 import { AppLogo, Button, CopyCode, Empty, Icon } from "@/components/ui";
 import { guessSender } from "@/lib/catalog";
 import { formatPhone, relativeTime } from "@/lib/format";
-import { canadianNumber } from "@/lib/sms";
+import { smsDestination } from "@/lib/sms";
 import type { MessageRow } from "@/lib/types";
 import { SendText } from "./SendText";
 import s from "./numbers.module.css";
@@ -16,7 +16,7 @@ const STATUS: Record<string, string> = { sending: "Sending…", sent: "Sent", de
  * Inbox for one number. New SMS arrive live through Supabase Realtime (RLS applies).
  * With `send` (Canadian numbers), it also has a compose box, and sent texts update as they're delivered.
  */
-export function MessageList({ numberId, initial, send }: { numberId: string; initial: MessageRow[]; send?: { priceKobo: number } }) {
+export function MessageList({ numberId, initial, send }: { numberId: string; initial: MessageRow[]; send?: { priceKobo: number; us?: boolean } }) {
   const [messages, setMessages] = useState(initial);
   const [to, setTo] = useState("");
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -54,7 +54,7 @@ export function MessageList({ numberId, initial, send }: { numberId: string; ini
     };
   }, [numberId]);
 
-  const compose = send ? <SendText numberId={numberId} priceKobo={send.priceKobo} to={to} onTo={setTo} textRef={textRef} /> : null;
+  const compose = send ? <SendText numberId={numberId} priceKobo={send.priceKobo} us={send.us} to={to} onTo={setTo} textRef={textRef} /> : null;
 
   if (!messages.length) {
     return (
@@ -97,7 +97,7 @@ export function MessageList({ numberId, initial, send }: { numberId: string; ini
           }
           const guess = guessSender(m.from, m.body);
           const sender = { ...guess, name: guess.name.startsWith("+") ? formatPhone(guess.name) : guess.name };
-          const replyTo = send ? canadianNumber(m.from) : null;
+          const replyTo = send ? smsDestination(m.from, !!send.us) : null;
           return (
             <li key={m.id} className={`${s.message} ${m.id === fresh ? `${s.messageNew} reveal` : ""}`}>
               <AppLogo slug={sender.slug} fallback={sender.initial} white />

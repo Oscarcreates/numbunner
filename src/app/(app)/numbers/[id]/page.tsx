@@ -6,7 +6,8 @@ import { HeadSkeleton, PageSkeleton } from "@/components/PageSkeleton";
 import { messagesFor } from "@/lib/queries";
 import { formatPhone } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
-import { canSendFrom } from "@/lib/sms";
+import { isAdmin } from "@/lib/auth";
+import { canSendFrom, usAllowed } from "@/lib/sms";
 import { TrackOnce } from "@/components/analytics/TrackOnce";
 import { loadNumber, Crumbs } from "./shared";
 import s from "@/components/numbers/numbers.module.css";
@@ -24,7 +25,7 @@ export default function NumberMessages({ params, searchParams }: PageProps<"/num
 async function Content({ params, searchParams }: Pick<PageProps<"/numbers/[id]">, "params" | "searchParams">) {
   const [{ number, counts }, sp] = await Promise.all([loadNumber(params), searchParams]);
   const sendable = canSendFrom(number.country) && number.status === "active";
-  const [messages, settings] = await Promise.all([messagesFor(number.id), sendable ? getSettings() : null]);
+  const [messages, settings, admin] = await Promise.all([messagesFor(number.id), sendable ? getSettings() : null, sendable ? isAdmin(number.user_id) : false]);
   return (
     <div className="stack-5">
       <div className="stack-2">
@@ -47,7 +48,7 @@ async function Content({ params, searchParams }: Pick<PageProps<"/numbers/[id]">
       <section className="card card--flush">
         <NumberHeader number={number} tab="messages" counts={counts} />
         <div className={s.panelBody}>
-          <MessageList numberId={number.id} initial={messages} send={settings ? { priceKobo: settings.sms_out_kobo_per_part } : undefined} />
+          <MessageList numberId={number.id} initial={messages} send={settings ? { priceKobo: settings.sms_out_kobo_per_part, us: usAllowed(settings.sms_us_destinations, admin) } : undefined} />
         </div>
       </section>
     </div>

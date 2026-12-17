@@ -9,7 +9,7 @@ import { formatNaira } from "@/lib/money";
 import { formatPhone } from "@/lib/format";
 import { sendSms } from "@/lib/providers/telnyx";
 import { ProviderError } from "@/lib/providers/http";
-import { SMS_MAX_PARTS, canSendFrom, canadianNumber, smsParts } from "@/lib/sms";
+import { SMS_MAX_PARTS, canSendFrom, canadianNumber, smsDestination, smsParts, usAllowed } from "@/lib/sms";
 
 export type SendResult = { ok: true; id: string; priceKobo: number; balanceKobo: number } | { ok: false; error: string; field?: "to" | "text" };
 
@@ -33,8 +33,19 @@ function failureReason(e: unknown) {
 export async function sendText(userId: string, numberId: string, toInput: string, textInput: string): Promise<SendResult> {
   const db = admin();
   const text = textInput.replace(/\r\n/g, "\n").trim();
-  const to = canadianNumber(toInput);
-  if (!to) return { ok: false, field: "to", error: "Enter a Canadian mobile number, like 416 555 0142. Texts go to Canada only for now." };
+  const settings = await getSettings();
+  const isAdmin = settings.sms_us_destinations === 1 ? !!(await db.from("admins").select("user_id").eq("user_id", userId).maybeSingle()).data : false;
+  const us = usAllowed(settings.sms_us_destinations, isAdmin);
+  const to = smsDestination(toInput, us);
+  if (!to) {
+    return {
+      ok: false,
+      field: "to",
+      error: us
+        ? "Enter a Canadian or US mobile number, like 416 555 0142."
+        : "Enter a Canadian mobile number, like 416 555 0142. Texts go to Canada only for now.",
+    };
+  }
   if (!text) return { ok: false, field: "text", error: "Write your message." };
   const { parts } = smsParts(text);
   if (parts > SMS_MAX_PARTS) return { ok: false, field: "text", error: `That’s ${parts} texts long. Keep it to ${SMS_MAX_PARTS}.` };
@@ -49,7 +60,6 @@ export async function sendText(userId: string, numberId: string, toInput: string
   if (!(await allow(`sms:day:${userId}`, 100, 86400))) return { ok: false, error: "You’ve reached 100 texts today. You can send more tomorrow." };
   if (!(await allow("sms:send:all", 600, 3600))) return { ok: false, error: "Too many texts are going out right now. Try again in a few minutes." };
 
-  const settings = await getSettings();
   const priceKobo = parts * settings.sms_out_kobo_per_part;
   const id = crypto.randomUUID();
 
@@ -84,7 +94,7 @@ export async function sendText(userId: string, numberId: string, toInput: string
     const sent = await sendSms(number.phone_e164, to, text, `sms-${id}`);
     const status = sent.to?.[0]?.status === "sent" ? "sent" : "sending";
     await db.from("messages").update({ provider_message_id: sent.id, status }).eq("id", id).eq("status", "sending");
-    await logProvider("telnyx", "sms-send", id, 200, { message: sent.id, from: number.phone_e164, to, parts: sent.parts ?? parts, status: sent.to?.[0]?.status, cost: sent.cost ?? null });
+    await logProvider("telnyx", "sms-send", id, 200, { message: sent.id, from: number.phone_e164, to, us: !canadianNumber(to), parts: sent.parts ?? parts, status: sent.to?.[0]?.status, cost: sent.cost ?? null });
     return { ok: true, id, priceKobo, balanceKobo };
   } catch (e) {
     const reason = failureReason(e);
