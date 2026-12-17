@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible_Next, Martian_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { MetaPixelBase, MetaPixelEvents } from "@/components/analytics/MetaPixel";
+import { ServiceWorker } from "@/components/ServiceWorker";
 import "./globals.css";
 
 const atkinson = Atkinson_Hyperlegible_Next({
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en-NG" className={`${atkinson.variable} ${martian.variable}`}>
       <body>
         {children}
+        <ServiceWorker />
         <MetaPixelBase />
         <Suspense fallback={null}>
           <MetaPixelEvents />

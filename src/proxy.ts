@@ -6,6 +6,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip static files, images, webhooks and cron (they authenticate themselves).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icons/|api/webhooks|api/cron|api/m/).*)"],
+  // Skip static files, images, the offline page and its service worker, webhooks and cron (they authenticate themselves).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icons/|sw.js|offline.html|api/webhooks|api/cron|api/m/).*)"],
 };

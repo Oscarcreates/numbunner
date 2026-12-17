@@ -5,11 +5,20 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
-  // Local only: lets the Expo web preview (localhost:8081) call the app API. Phones don't need CORS.
-  ...(process.env.NODE_ENV === "development"
-    ? {
-        async headers() {
-          return [
+  async headers() {
+    return [
+      {
+        // The offline service worker: always fetch the latest copy.
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
+      // Local only: lets the Expo web preview (localhost:8081) call the app API. Phones don't need CORS.
+      ...(process.env.NODE_ENV === "development"
+        ? [
             {
               source: "/api/m/:path*",
               headers: [
@@ -18,10 +27,10 @@ const nextConfig: NextConfig = {
                 { key: "Access-Control-Allow-Methods", value: "GET, POST, DELETE, OPTIONS" },
               ],
             },
-          ];
-        },
-      }
-    : {}),
+          ]
+        : []),
+    ];
+  },
 };
 
 export default nextConfig;
