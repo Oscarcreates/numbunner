@@ -265,7 +265,7 @@ export async function updateProfileAction(_: ActionState, form: FormData): Promi
 
 export async function updatePrefAction(form: FormData) {
   const user = await requireUser();
-  const key = z.enum(["copy_codes", "renewal_reminders", "low_balance"]).safeParse(form.get("key"));
+  const key = z.enum(["copy_codes", "renewal_reminders", "low_balance", "tips"]).safeParse(form.get("key"));
   if (!key.success) return;
   const supabase = await createClient();
   const patch: Record<string, unknown> = {};

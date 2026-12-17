@@ -10,7 +10,7 @@ function resend() {
   return client;
 }
 
-function layout(heading: string, paragraphs: string[], cta?: { label: string; href: string }) {
+function layout(heading: string, paragraphs: string[], cta?: { label: string; href: string }, footer?: string) {
   const p = paragraphs.map((t) => `<p style="margin:0 0 16px;font-size:16px;line-height:24px;color:#3D4A5C">${t}</p>`).join("");
   const button = cta
     ? `<p style="margin:24px 0"><a href="${cta.href}" style="display:inline-block;background:#1D4ED8;color:#FFFFFF;padding:12px 20px;border-radius:8px;font-weight:600;text-decoration:none">${cta.label}</a></p>`
@@ -20,17 +20,29 @@ function layout(heading: string, paragraphs: string[], cta?: { label: string; hr
 <p style="margin:0 0 24px;font-size:20px;font-weight:600;color:#0F172A">Numbunner</p>
 <div style="background:#FFFFFF;border:1px solid #DCE2EA;border-radius:12px;padding:32px">
 <h1 style="margin:0 0 16px;font-size:24px;line-height:30px;color:#0F172A">${heading}</h1>${p}${button}</div>
-<p style="margin:24px 0 0;font-size:14px;color:#546273">© 2026 Numbunner. Registered in Nigeria.</p></div></body></html>`;
+${footer ? `<p style="margin:24px 0 0;font-size:14px;line-height:21px;color:#546273">${footer}</p>` : ""}
+<p style="margin:${footer ? "8px" : "24px"} 0 0;font-size:14px;color:#546273">© 2026 Numbunner. Registered in Nigeria.</p></div></body></html>`;
 }
 
-async function send(to: string, subject: string, html: string) {
+type SendOptions = { headers?: Record<string, string>; idempotencyKey?: string };
+
+/** Sends one email. Never throws; returns whether Resend accepted it. */
+async function send(to: string, subject: string, html: string, opts: SendOptions = {}) {
   try {
-    const { error } = await resend().emails.send({ from: env().EMAIL_FROM, to, subject, html });
+    const { error } = await resend().emails.send(
+      { from: env().EMAIL_FROM, to, subject, html, ...(opts.headers ? { headers: opts.headers } : {}) },
+      opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : undefined,
+    );
     if (error) console.error("[email]", subject, error.message);
+    return !error;
   } catch (e) {
     console.error("[email]", subject, e);
+    return false;
   }
 }
+
+/** For lib/followups.ts: the shared layout and sender. */
+export { layout as emailLayout, send as sendEmail };
 
 const url = (path: string) => `${env().APP_URL}${path}`;
 

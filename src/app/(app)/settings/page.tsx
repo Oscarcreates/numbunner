@@ -48,7 +48,7 @@ async function Content() {
   const user = await requireUser("/settings");
   const supabase = await createClient();
   const [{ data: prefs }, { data: key }] = await Promise.all([
-    supabase.from("notification_prefs").select("copy_codes, renewal_reminders, low_balance").maybeSingle<{ copy_codes: boolean; renewal_reminders: boolean; low_balance: boolean }>(),
+    supabase.from("notification_prefs").select("*").maybeSingle<{ copy_codes: boolean; renewal_reminders: boolean; low_balance: boolean; tips?: boolean }>(),
     supabase.from("api_keys").select("last4, created_at, last_used_at").is("revoked_at", null).order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const p = user.profile;
@@ -106,6 +106,7 @@ async function Content() {
         <PrefSwitch name="copy_codes" label="Copy of every code" description="Email me each SMS code as it arrives" checked={prefs?.copy_codes ?? false} />
         <PrefSwitch name="renewal_reminders" label="Renewal reminders" description="Three days before a number renews" checked={prefs?.renewal_reminders ?? true} />
         <PrefSwitch name="low_balance" label="Low balance" description="When your wallet can’t cover the next renewal" checked={prefs?.low_balance ?? true} />
+        <PrefSwitch name="tips" label="Tips for getting started" description="A few emails in your first days, until you buy something" checked={prefs?.tips ?? true} />
       </section>
 
       <section id="api" className="card stack-4" aria-labelledby="api-title">
