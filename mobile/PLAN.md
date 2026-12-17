@@ -65,9 +65,9 @@ Money stays integer kobo; every credit is idempotent on the store transaction id
 
 ## Order of work
 
-1. Foundations: tokens, type, primitives, auth screens, tab shell. (started)
-2. Server `/api/m/*` for reading and buying with the wallet; home, Quick OTP, numbers, inbox.
-3. Push notifications for codes and texts.
+1. Foundations: tokens, type, primitives, auth screens, tab shell. (done)
+2. Server `/api/m/*` for reading and buying with the wallet; home, Quick OTP (done), numbers, inbox.
+3. Push notifications for codes and texts. (code done; needs the setup below and a phone build to test)
 4. In-app top-ups with server verification and refund notifications.
 5. Calling: config plugin, token login, outbound via parking, inbound push and CallKit.
 6. Store listings, privacy labels, review notes, TestFlight and Play internal testing.
@@ -78,3 +78,25 @@ Money stays integer kobo; every credit is idempotent on the store transaction id
 - Google Play Console ($25 once), service account with Play Developer API access, RTDN topic.
 - Expo account (free tier is enough to start) for EAS Build.
 - Firebase project for Android push; Apple VoIP Services certificate for call pushes.
+
+## Notifications: how they work and what's needed
+
+- The app registers an Expo push token with `POST /api/m/push-token` (removed on sign-out). Tokens live
+  in `push_tokens` (migration `20261219000000_push_tokens.sql`).
+- The server sends through Expo's push service (`src/lib/push.ts`) when:
+  - a Quick OTP code arrives (title carries the code; tap opens the order),
+  - a Quick OTP order expires with no code and is refunded (not when the user cancels in the app),
+  - a text arrives on a monthly number (Telnyx webhook).
+- Codes reach a closed app because the server keeps checking: the TextVerified webhook (instant) and
+  `/api/cron/otp` every minute. If that cron isn't scheduled, alerts for closed apps only come from the webhook.
+- The app asks for permission on the "waiting for your code" screen, never at launch.
+
+Before the first phone build:
+
+1. Run `supabase/migrations/20261219000000_push_tokens.sql` in the Supabase SQL Editor.
+2. `cd mobile && npx eas init` (creates the Expo project and writes `extra.eas.projectId` into app.json).
+3. Android: create a Firebase project, add the Android app `online.numbunner.app`, put
+   `google-services.json` in `mobile/` and set `android.googleServicesFile`; upload the FCM V1 service
+   account key in the Expo dashboard (Credentials).
+4. iOS: on the first `eas build`, answer yes to setting up push notifications (it makes the APNs key).
+5. Optional: turn on enhanced push security in the Expo dashboard and add `EXPO_ACCESS_TOKEN` in Vercel.

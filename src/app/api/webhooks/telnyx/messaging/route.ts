@@ -4,6 +4,9 @@ import { verifyTelnyxSignature } from "@/lib/providers/telnyx";
 import { extractCode } from "@/lib/codes";
 import { emails, emailForUser } from "@/lib/email";
 import { logProvider } from "@/lib/log";
+import { pushToUser } from "@/lib/push";
+import { guessSender } from "@/lib/catalog";
+import { formatPhone, spaceCode } from "@/lib/format";
 
 type Inbound = {
   data: {
@@ -41,6 +44,14 @@ export async function POST(req: Request) {
   if (error && !error.message.includes("duplicate")) return NextResponse.json({ error: "store failed" }, { status: 500 });
 
   if (!error) {
+    // Only for a new message: a Telnyx retry hits the unique id above and doesn't notify twice.
+    const guess = guessSender(p.from?.phone_number ?? "", p.text ?? "");
+    const sender = { ...guess, name: guess.name.startsWith("+") ? formatPhone(guess.name) : guess.name };
+    await pushToUser(number.user_id, {
+      title: code ? `${sender.name} code: ${spaceCode(code)}` : `New text from ${sender.name}`,
+      body: `${p.text ?? ""}`.trim() || `To ${formatPhone(number.phone_e164)}`,
+      url: `/numbers?id=${number.id}`,
+    });
     const { data: prefs } = await db.from("notification_prefs").select("copy_codes").eq("user_id", number.user_id).maybeSingle();
     if (prefs?.copy_codes) {
       const email = await emailForUser(number.user_id);

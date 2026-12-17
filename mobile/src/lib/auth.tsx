@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { publicApi } from "./api";
+import { unregisterPush } from "./push";
 import { supabase } from "./supabase";
 
 type ServerSession = { access_token: string; refresh_token: string };
@@ -41,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { confirm: r.confirm };
     },
     async signOut() {
+      await unregisterPush(); // while the session is still valid
       await supabase.auth.signOut({ scope: "local" });
     },
   };

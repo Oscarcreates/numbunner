@@ -9,6 +9,9 @@ import { serviceName, countryName } from "@/lib/catalog";
 import { recordSale } from "@/lib/sales";
 import { costKoboFromUsd } from "@/lib/pricing";
 import { providerFor, OutOfStockError } from "@/lib/providers/otp";
+import { pushToUser } from "@/lib/push";
+import { formatNaira } from "@/lib/money";
+import { spaceCode } from "@/lib/format";
 import type { OtpOrder, PriceRow } from "@/lib/types";
 
 export type BuyResult = { ok: true; orderId: string } | { ok: false; error: string };
@@ -95,8 +98,12 @@ export async function buyOtp(userId: string, service: string, country: string): 
   }
 }
 
-/** Refund an order that got no code. Safe to call twice: the reference makes it idempotent. */
-async function refund(order: OtpOrder, status: "refunded" = "refunded") {
+/**
+ * Refund an order that got no code. Safe to call twice: the reference makes it idempotent.
+ * `notify` sends a phone notification; off when the user cancelled in the app themselves.
+ */
+async function refund(order: OtpOrder, { notify = false }: { notify?: boolean } = {}) {
+  const status = "refunded";
   const db = admin();
   const { data: claimed } = await db
     .from("otp_orders")
@@ -109,6 +116,14 @@ async function refund(order: OtpOrder, status: "refunded" = "refunded") {
   await walletApply(order.user_id, order.price_kobo, "refund", `otp-refund:${order.id}`, `Refund: no SMS within ${Math.round((new Date(order.expires_at).getTime() - new Date(order.created_at).getTime()) / 60000)} minutes`, "Wallet");
   const to = await emailForUser(order.user_id);
   if (to) await emails.otpRefund(to, serviceName(order.service), order.price_kobo);
+  if (notify) {
+    await pushToUser(order.user_id, {
+      title: `No ${serviceName(order.service)} code arrived`,
+      body: `${formatNaira(order.price_kobo)} is back in your wallet. Trying another country usually works.`,
+      url: `/otp/order/${order.id}`,
+      channel: "account",
+    });
+  }
   return true;
 }
 
@@ -118,7 +133,7 @@ async function refund(order: OtpOrder, status: "refunded" = "refunded") {
  */
 export async function syncOtp(order: OtpOrder): Promise<OtpOrder> {
   if (order.status !== "waiting" || !order.provider_order_id) {
-    if (order.status === "waiting" && new Date(order.expires_at).getTime() < Date.now()) await refund(order);
+    if (order.status === "waiting" && new Date(order.expires_at).getTime() < Date.now()) await refund(order, { notify: true });
     return reload(order.id);
   }
   const db = admin();
@@ -141,12 +156,12 @@ export async function syncOtp(order: OtpOrder): Promise<OtpOrder> {
   if (new Date(order.expires_at).getTime() <= Date.now()) {
     const cancelled = await provider.cancel(order.provider_order_id).catch(() => false);
     if (cancelled) {
-      await refund(order);
+      await refund(order, { notify: true });
     } else {
       // The provider refused to cancel: usually means an SMS just landed. Check once more.
       const r = await provider.check(order.provider_order_id).catch(() => null);
       if (r?.state === "received") await markReceived(order.id, r.text, r.code);
-      else await refund(order);
+      else await refund(order, { notify: true });
     }
   }
   return reload(order.id);
@@ -172,6 +187,13 @@ export async function markReceived(orderId: string, text: string, providerCode: 
       description: `Quick OTP: ${serviceName(o.service)}, ${countryName(o.country)}`,
       revenueKobo: Number(o.price_kobo),
       costKobo: costKoboFromUsd(o.cost_usd, s.fx_ngn_per_usd),
+    });
+    // The code reaches the phone even when the app is closed. The title carries the code so it can be read off the lock screen.
+    const app = serviceName(o.service);
+    await pushToUser(o.user_id, {
+      title: o.code ? `${app} code: ${spaceCode(o.code)}` : `Your ${app} message has arrived`,
+      body: o.full_message ?? "Open the app to read it.",
+      url: `/otp/order/${o.id}`,
     });
   }
 }

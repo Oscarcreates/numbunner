@@ -32,6 +32,8 @@ const schema = z.object({
   TELNYX_CREDENTIAL_CONNECTION_ID: z.string().optional(),
   TEXTVERIFIED_WEBHOOK_SECRET: z.string().optional(),
   ADMIN_ALERT_EMAIL: z.string().optional(),
+  // Only needed once "enhanced push security" is turned on in the Expo dashboard.
+  EXPO_ACCESS_TOKEN: z.string().optional(),
 });
 
 /** Keys that are optional at start-up but required by the code that reads them. */

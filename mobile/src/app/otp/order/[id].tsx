@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ScrollView, View } from "react-native";
 import { useSubmit } from "@/components/form";
+import { PushAsk } from "@/components/push-ask";
 import { AppLogo } from "@/components/tiles";
 import { Button, Card, Field, Notice, Text } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -158,6 +159,8 @@ function Waiting({ order, windowMinutes, offset, onChange }: { order: OtpOrder; 
           <View style={{ height: 6, width: `${used * 100}%`, backgroundColor: c.textSecondary }} />
         </View>
       </Card>
+
+      <PushAsk />
 
       {cancel.error || swap.error ? <Notice tone="danger">{cancel.error ?? swap.error}</Notice> : null}
 
