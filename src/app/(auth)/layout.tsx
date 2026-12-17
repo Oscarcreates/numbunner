@@ -1,3 +1,4 @@
+import { WhatsAppButton } from "@/components/support/WhatsAppButton";
 import { AuthNav } from "@/components/TopNav";
 import { Footer } from "@/components/ui";
 import { NumberPreview } from "@/components/NumberPreview";
@@ -17,6 +18,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </aside>
       </main>
       <Footer />
+      <WhatsAppButton />
     </>
   );
 }

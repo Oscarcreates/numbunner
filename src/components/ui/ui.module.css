@@ -598,7 +598,7 @@ button.navPlain:focus-visible {
 .footer {
   background: var(--inverse);
   color: var(--text-inverse-muted);
-  padding-block: var(--s-8) var(--s-7);
+  padding-block: var(--s-8) var(--s-9); /* room for the WhatsApp button */
 }
 .footerTop {
   display: flex;

@@ -1,3 +1,4 @@
+import { WhatsAppButton } from "@/components/support/WhatsAppButton";
 import Link from "next/link";
 import { AppNav } from "@/components/TopNav";
 import { Footer, ui } from "@/components/ui";
@@ -35,6 +36,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </main>
       </PhoneProvider>
       <Footer />
+      <WhatsAppButton />
     </>
   );
 }
